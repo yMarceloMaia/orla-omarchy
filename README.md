@@ -30,15 +30,15 @@ Enabling Orla starts it for the current session and future logins. If the native
 | Drag an app icon | Reorders it. Drop inside the dock to save or outside to cancel. |
 | Drag a widget | Reorders it within the widget section on every monitor. Use the grip at the top of File Tray to move the tray itself. |
 
-The gear menu opens **Dock settings**, where you can change the position, icon size, hover magnification, auto-hide behavior, and quick-access folders. The menu also provides access to the trash. A fullscreen window hides Orla on its monitor.
+The gear menu opens **Dock settings**, where you can change the position, icon size, hover magnification, auto-hide behavior, and quick-access folders. Under **Appearance**, use **Extra dock height** (or **Extra dock width** for a side dock) to add up to 40 px of space around the icons and widgets. The menu also provides access to the trash. A fullscreen window hides Orla on its monitor.
 
-Open **Appearance** to choose **Bar**, **Islands**, or **3D Shelf**. Bar and 3D Shelf support Classic, Glass, Paper, and Neon finishes. Glass lets more of the background show through. On smaller displays, Orla compacts widgets and reduces icon size. The **+N** button gives you access to items that do not fit. Drag the divider between apps and folders away from the screen edge to increase the icon size, or towards the edge to decrease it.
+Open **Appearance** to choose **Bar**, **Islands**, or **3D Shelf**. Bar and 3D Shelf support Classic, Glass, Paper, and Neon finishes, and a configurable corner radius that also applies to widget panels. **Fill screen edge** stretches Bar or 3D Shelf across the screen edge while keeping the icons centered. Enable **Depth effect** to give the dock a visible side face. Glass lets more of the background show through. On smaller displays, Orla compacts widgets and reduces icon size. The **+N** button gives you access to items that do not fit. Drag the divider between apps and folders away from the screen edge to increase the icon size, or towards the edge to decrease it.
 
 Orla can show folders as stacks, up to three recently closed apps, and separate previews for minimized windows. Click a stack to sort and browse files, or click a minimized preview to restore the window. Compatible apps can show up to five documents from the desktop's recent-files history.
 
 ### Window overview
 
-Run `orla overview` to toggle the overview for the active workspace on the focused monitor. It includes windows minimized from that workspace. Click a thumbnail or use the arrow keys and **Enter** to focus or restore a window. **Esc** closes the overview.
+Run `orla overview` to toggle the overview for the active workspace on the focused monitor. Use **↑ / ↓** to browse workspaces and **← / →** to select a window, including minimized windows. Click a thumbnail or press **Enter** to focus or restore the selected window. **Esc** closes the overview.
 
 To bind it to **Super + Alt + D**, add this line to `~/.config/hypr/bindings.lua`.
 
@@ -49,6 +49,10 @@ o.rebind("SUPER + ALT + D", "Orla window overview", "~/.local/bin/orla overview"
 ## Plugins and widgets
 
 Orla ships with Docker Manager, Media Player, GitHub Activity, Claude and Codex Usage, File Tray, and the project widgets. See the [plugin API](PLUGINS.md) to install or build a plugin. See the [project widget guide](projects/README.md) for resource monitoring and project commands.
+
+### Clock & Calendar
+
+Enable **Clock & Calendar** in **Settings → Widgets** to show the local time and date in the dock. Click the clock to browse months in the calendar or return to today.
 
 ### File Tray
 
@@ -158,3 +162,13 @@ If a window is out of sight, start with `orla recover`. If the service fails to 
 ## License
 
 Orla is released under the [MIT License](LICENSE).
+
+### Experimental compositor transitions
+
+With the ABI-compatible Grassfield compositor plugin already loaded in Hyprland,
+`orla set grassfieldTransitions true` routes eligible dock minimizations and
+restores through Grassfield's Scale effect. This selects `shrink` in the shared
+Grassfield plugin. Orla checks that the window moved and falls back to its own
+window command when the plugin is unavailable or rejects the operation. Reduce
+Motion bypasses the integration. Set `grassfieldTransitions` to `false` to
+return to Orla's QML transition.

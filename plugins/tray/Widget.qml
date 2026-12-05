@@ -1,6 +1,7 @@
 import QtQuick
 
 FileTray {
+    raisedFill: host.cfg.tileFill === "raised"
     required property var host
     edge: host.edge
     maxWidth: host.screenWidth - (host.vertical ? host.extent : 0) - 14
@@ -9,6 +10,7 @@ FileTray {
     vertical: host.vertical
     leftEdge: host.leftEdge
     surface: host.background
+    panelRadius: host.panelRadius ?? 15
     accent: host.accent
     files: host.service.files
     readonly property bool keepOpen: receiving || opened

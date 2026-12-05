@@ -1,3 +1,4 @@
+import "../../components"
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic
@@ -5,6 +6,8 @@ import Quickshell
 
 ToolButton {
     id: tray
+    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
+    property bool raisedFill: false
     required property var files
     required property int edge
     required property int maxWidth
@@ -12,6 +15,7 @@ ToolButton {
     required property bool vertical
     required property bool leftEdge
     required property color surface
+    property real panelRadius: 15
     required property color ink
     required property color accent
     readonly property bool opened: drawer.visible
@@ -20,7 +24,7 @@ ToolButton {
     width: edge
     height: edge
     padding: 4
-    Accessible.name: "Bandeja de arquivos (" + files.count + ")"
+    Accessible.name: "File Tray, " + (files.count === 1 ? "1 item" : files.count + " items")
     onClicked: drawer.open()
     function localUris(event) {
         return Array.from(event.urls || [], u => u.toString()).filter(u => /^file:\/\/\/(?!\/)/i.test(u) || /^file:\/\/localhost\//i.test(u));
@@ -45,9 +49,17 @@ ToolButton {
         }
     }
     background: Rectangle {
+        WidgetBevel { visible: tray.raisedFill }
         radius: 10
-        color: Qt.tint(tray.surface, Qt.alpha(tray.accent, tray.receiving ? 0.30 : tray.hovered ? 0.14 : 0.06))
-        border.color: tray.receiving || tray.visualFocus ? tray.accent : Qt.alpha(tray.ink, 0.18)
+        color: Qt.tint(tray.surface, Qt.alpha(tray.accent, tray.receiving ? 0.30 : tray.opened ? 0.19 : tray.hovered ? 0.14 : 0.06))
+        border.width: tray.receiving || tray.opened || tray.visualFocus ? 1.5 : 1
+        border.color: tray.receiving || tray.opened || tray.visualFocus ? tray.accent : Qt.alpha(tray.ink, 0.18)
+        ActiveMark {
+            active: tray.opened && !tray.receiving
+            tone: tray.accent
+            vertical: tray.vertical
+            leftEdge: tray.leftEdge
+        }
     }
     contentItem: Item {
         Canvas {
@@ -140,59 +152,62 @@ ToolButton {
         id: drawer
         popupType: Popup.Window
         focus: true
-        padding: 11
+        padding: 16
         width: Math.min(368, tray.maxWidth)
-        height: Math.min(tray.maxHeight, 106 + (tray.files.count ? Math.min(7, tray.files.count) * 53 : 72))
+        height: Math.min(tray.maxHeight, 138 + (tray.files.count ? Math.min(7, tray.files.count) * 48 : 84))
         x: tray.vertical ? (tray.leftEdge ? tray.width : -width) : (tray.width - width) / 2
         y: tray.vertical ? (tray.height - height) / 2 : -height
         background: Rectangle {
             color: tray.surface
-            radius: 15
+            radius: tray.panelRadius
             border.color: drawerReceiver.containsDrag ? tray.accent : Qt.alpha(tray.ink, 0.17)
         }
         contentItem: Item {
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 8
-                RowLayout {
-                    spacing: 9
-                    Image {
-                        Layout.preferredWidth: 30
-                        Layout.preferredHeight: 30
-                        source: Quickshell.iconPath("folder-download", true)
-                        sourceSize: Qt.size(48, 48)
-                        fillMode: Image.PreserveAspectFit
+                PanelHeader {
+                    ink: tray.ink
+                    tone: tray.accent
+                    title: "File Tray"
+                    subtitle: !tray.files.count ? "Empty" : tray.files.count === 1 ? "1 item" : tray.files.count + " items"
+                    onCloseRequested: drawer.close()
+                    leading: Rectangle {
+                        width: 36
+                        height: 36
+                        radius: 10
+                        color: Qt.alpha(tray.accent, 0.13)
+                        LineIcon {
+                            anchors.centerIn: parent
+                            width: 18
+                            height: 18
+                            name: "folder"
+                            color: tray.accent
+                        }
                     }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 1
-                        Label {
-                            Layout.fillWidth: true
-                            text: "File Tray"
-                            color: tray.ink
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
-                            elide: Text.ElideRight
-                        }
-                        Label {
-                            text: tray.files.count === 1 ? "1 item" : tray.files.count + " items"
-                            color: Qt.alpha(tray.ink, 0.70)
-                            font.pixelSize: 11
-                        }
+                    actions: IconButton {
+                        visible: tray.files.count > 0
+                        ink: tray.ink
+                        tone: tray.accent
+                        danger: true
+                        glyph: "trash"
+                        tip: "Clear the tray"
+                        onClicked: tray.files.clear()
                     }
                 }
                 Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: 31
-                    radius: 7
-                    color: Qt.alpha(tray.accent, drawerReceiver.containsDrag ? 0.20 : 0.07)
+                    implicitHeight: 34
+                    radius: 8
+                    color: Qt.alpha(tray.accent, drawerReceiver.containsDrag ? 0.20 : 0.06)
+                    border.color: Qt.alpha(tray.accent, drawerReceiver.containsDrag ? 0.7 : 0.22)
                     Label {
                         anchors.fill: parent
                         anchors.leftMargin: 9
                         verticalAlignment: Text.AlignVCenter
                         color: drawerReceiver.containsDrag ? tray.accent : Qt.alpha(tray.ink, 0.76)
-                        text: drawerReceiver.containsDrag ? "Drop to add to the tray" : "Drop files here or drag an item out"
-                        font.pixelSize: 11
+                        text: drawerReceiver.containsDrag ? "Drop to add to the tray" : "Drop files here, then drag them out to any app"
+                        font.pixelSize: 12
                         elide: Text.ElideRight
                     }
                 }
@@ -220,9 +235,9 @@ ToolButton {
                                 }
                             }
                             width: list.width
-                            height: 49
-                            radius: 7
-                            color: rowDrag.active ? Qt.alpha(tray.accent, 0.21) : Qt.alpha(tray.ink, itemHover.hovered ? 0.09 : 0.046)
+                            height: 44
+                            radius: 8
+                            color: rowDrag.active ? Qt.alpha(tray.accent, 0.21) : Qt.alpha(tray.ink, itemHover.hovered || removeButton.hovered ? 0.045 : 0)
                             border.color: rowDrag.active ? tray.accent : "transparent"
                             RowLayout {
                                 anchors.fill: parent
@@ -299,29 +314,39 @@ ToolButton {
                                         }
                                     }
                                 }
-                                ToolButton {
+                                IconButton {
                                     id: removeButton
-                                    text: "×"
-                                    hoverEnabled: true
-                                    Layout.preferredWidth: 28
-                                    Layout.preferredHeight: 28
-                                    palette.buttonText: tray.ink
+                                    opacity: itemHover.hovered || hovered || visualFocus ? 1 : 0
+                                    ink: tray.ink
+                                    tone: tray.accent
+                                    glyph: "close"
+                                    tip: "Remove from the tray"
                                     Accessible.name: "Remove " + row.filename + " from the tray"
-                                    background: Rectangle {
-                                        radius: 5
-                                        color: Qt.alpha(tray.ink, removeButton.hovered ? 0.12 : 0)
-                                        border.color: removeButton.visualFocus ? tray.accent : "transparent"
-                                    }
                                     onClicked: tray.files.remove(row.index)
                                 }
                             }
                         }
                     }
-                    Label {
-                        anchors.centerIn: parent
+                    ColumnLayout {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.topMargin: 6
                         visible: !list.count
-                        text: "The tray is empty"
-                        color: Qt.alpha(tray.ink, 0.70)
+                        spacing: 4
+                        Label {
+                            text: "Nothing in the tray"
+                            color: tray.ink
+                            font.pixelSize: 14
+                            font.weight: Font.DemiBold
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: "Hold files here while you switch windows or workspaces. Drop them on the tray icon to collect them."
+                            color: Qt.alpha(tray.ink, 0.66)
+                            font.pixelSize: 12
+                        }
                     }
                 }
             }

@@ -3,9 +3,12 @@ import "../../components"
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Wayland
 
 ToolButton {
     id: tile
+    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
+    property bool raisedFill: false
     required property string profile
     required property string summaryPeriod
     signal selectSummaryPeriod(string period)
@@ -28,6 +31,9 @@ ToolButton {
     required property var accounts
     required property color ink
     required property color surface
+    property bool glass: false
+    property real glassOpacity: 0.5
+    property real panelRadius: 14
     signal refresh()
     readonly property bool opened: details.visible
     readonly property var names: accounts.length ? accounts.map(a => a.name) : ["Claude", "Codex"]
@@ -47,15 +53,23 @@ ToolButton {
     Accessible.name: compact ? names[accountIndex] + " · weekly usage" : "Plan usage · " + displayedPeriod + " · " + names.join(", ")
     onClicked: details.visible = !details.visible
     background: Rectangle {
+        WidgetBevel { visible: tile.raisedFill }
         radius: 10
-        color: Qt.tint(tile.surface, Qt.alpha(tile.ink, tile.hovered ? 0.10 : 0.04))
+        color: tile.opened ? Qt.tint(tile.surface, Qt.alpha(tile.tint(0), 0.17)) : Qt.tint(tile.surface, Qt.alpha(tile.ink, tile.hovered ? 0.10 : 0.04))
         gradient: tile.compact ? accountFill : null
+        border.width: tile.opened || tile.visualFocus ? 1.5 : 1
+        ActiveMark {
+            active: tile.opened
+            tone: tile.compact ? "#fff9f1" : tile.tint(0)
+            vertical: tile.vertical
+            leftEdge: tile.leftEdge
+        }
         Gradient {
             id: accountFill
             GradientStop { position: 0; color: ["#875036", "#806027", "#386963"][tile.paletteIndex(tile.accountIndex)] }
             GradientStop { position: 1; color: ["#492b21", "#44351d", "#203e3c"][tile.paletteIndex(tile.accountIndex)] }
         }
-        border.color: tile.compact ? Qt.alpha(tile.tint(tile.accountIndex), tile.hovered ? 0.85 : 0.55) : Qt.alpha(tile.ink, 0.16)
+        border.color: tile.compact ? Qt.alpha(tile.tint(tile.accountIndex), tile.hovered || tile.opened ? 0.95 : 0.55) : tile.opened ? Qt.alpha(tile.tint(0), 0.9) : Qt.alpha(tile.ink, 0.16)
     }
     contentItem: Item {
         Item {
@@ -143,6 +157,15 @@ ToolButton {
             }
         }
     }
+    function resetText(reset, now) {
+        if (!reset)
+            return "";
+        const minutes = Math.max(0, Math.round((reset * 1000 - now) / 60000));
+        if (minutes < 60)
+            return "resets in " + minutes + "m";
+        const hours = Math.floor(minutes / 60);
+        return "resets in " + (hours >= 24 ? Math.floor(hours / 24) + "d" + (hours % 24 ? " " + hours % 24 + "h" : "") : hours + "h" + (minutes % 60 ? " " + minutes % 60 + "m" : ""));
+    }
     PopupWindow {
         id: details
         visible: false
@@ -151,54 +174,40 @@ ToolButton {
         anchor.item: tile
         anchor.edges: tile.vertical ? (tile.leftEdge ? Edges.Right : Edges.Left) : Edges.Top
         anchor.gravity: anchor.edges
-        implicitWidth: 342
-        implicitHeight: body.implicitHeight + 32
-        Rectangle {
+        implicitWidth: 372
+        implicitHeight: body.implicitHeight + 36
+        property double now: Date.now()
+        Timer { running: details.visible; repeat: true; triggeredOnStart: true; interval: 30000; onTriggered: details.now = Date.now() }
+        GlassSurface {
+            id: glassFace
             anchors.fill: parent
-            radius: 14
-            color: tile.surface
-            border.color: Qt.alpha(tile.ink, 0.2)
+            radius: tile.panelRadius
+            ink: tile.ink
+            background: tile.surface
+            glass: tile.glass
+            glassOpacity: tile.glassOpacity
         }
         ColumnLayout {
             id: body
             anchors.fill: parent
-            anchors.margins: 16
+            anchors.margins: 18
             palette.buttonText: tile.ink
             focus: true
             Keys.onEscapePressed: details.visible = false
-            spacing: 9
-            RowLayout {
-                Label { Layout.fillWidth: true; text: "Plan usage"; font.bold: true; font.pixelSize: 18; color: tile.ink }
-                RefreshButton { busy: tile.busy; ink: tile.ink; onClicked: tile.refresh() }
-            }
-            RowLayout {
-                visible: !tile.compact
-                spacing: 6
-                Label {
-                    Layout.fillWidth: true
-                    text: "Dock summary"
-                    color: Qt.alpha(tile.ink, 0.75)
-                    font.pixelSize: 12
-                }
-                Repeater {
-                    model: ["Weekly", "5 hours"]
-                    delegate: ToolButton {
-                        id: periodButton
-                        required property string modelData
-                        text: modelData
-                        checkable: true
-                        checked: tile.displayedPeriod === modelData
-                        onClicked: {
-                            checked = Qt.binding(() => tile.displayedPeriod === modelData);
-                            tile.selectSummaryPeriod(modelData);
-                        }
-                        palette.buttonText: tile.ink
-                        background: Rectangle {
-                            radius: 6
-                            color: Qt.alpha(tile.ink, periodButton.checked ? 0.15 : periodButton.hovered ? 0.10 : 0.045)
-                            border.color: Qt.alpha(tile.ink, periodButton.visualFocus ? 0.75 : 0.16)
-                        }
-                    }
+            spacing: 14
+            PanelHeader {
+                ink: tile.ink
+                tone: tile.tint(0)
+                title: "Plan usage"
+                subtitle: tile.names.join(" and ")
+                onCloseRequested: details.visible = false
+                actions: IconButton {
+                    ink: tile.ink
+                    tone: tile.tint(0)
+                    glyph: "restart"
+                    tip: tile.busy ? "Refreshing…" : "Refresh"
+                    enabled: !tile.busy
+                    onClicked: tile.refresh()
                 }
             }
             Repeater {
@@ -208,34 +217,77 @@ ToolButton {
                     required property int index
                     required property string modelData
                     Layout.fillWidth: true
-                    spacing: 4
-                    Label { text: profile.modelData; textFormat: Text.PlainText; font.bold: true; color: tile.ink }
+                    spacing: 8
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Rectangle { implicitWidth: 8; implicitHeight: 8; radius: 4; color: tile.tint(profile.index) }
+                        SectionLabel { ink: tile.ink; title: profile.modelData }
+                    }
                     Label {
                         visible: !!text
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
                         text: tile.accounts[profile.index]?.error || (!tile.accounts.length ? "Loading…" : "")
-                        color: Qt.alpha(tile.ink, 0.75)
+                        color: Qt.alpha(tile.ink, 0.66)
+                        font.pixelSize: 12
                     }
                     Repeater {
                         model: tile.accounts[profile.index]?.windows || []
-                        RowLayout {
+                        ColumnLayout {
                             id: period
                             required property var modelData
                             Layout.fillWidth: true
-                            Label { Layout.preferredWidth: 54; text: period.modelData.label; font.pixelSize: 11; color: tile.ink }
-                            Rectangle {
-                                Layout.fillWidth: true; height: 4; radius: 2
-                                color: Qt.alpha(tile.ink, 0.15)
-                                Rectangle { width: parent.width * period.modelData.used / 100; height: parent.height; radius: 2; color: tile.tint(profile.index) }
+                            Layout.leftMargin: 16
+                            spacing: 4
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { text: period.modelData.label; font.pixelSize: 13; font.weight: Font.Medium; color: tile.ink }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: tile.resetText(period.modelData.reset, details.now)
+                                    font.pixelSize: 12
+                                    color: Qt.alpha(tile.ink, 0.6)
+                                    elide: Text.ElideRight
+                                    Accessible.name: period.modelData.reset ? "Resets " + Qt.formatDateTime(new Date(period.modelData.reset * 1000), "dd/MM HH:mm") : ""
+                                    ToolTip.visible: resetHover.hovered && !!period.modelData.reset
+                                    ToolTip.text: period.modelData.reset ? Qt.formatDateTime(new Date(period.modelData.reset * 1000), "ddd d MMM, HH:mm") : ""
+                                    HoverHandler { id: resetHover }
+                                }
+                                Label {
+                                    text: Math.round(period.modelData.used) + "%"
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                    font.features: { "tnum": 1 }
+                                    color: period.modelData.used >= 90 ? (tile.surface.hslLightness > 0.5 ? "#b03a3a" : "#ff9e9e") : tile.ink
+                                }
                             }
-                            Label { Layout.preferredWidth: 32; horizontalAlignment: Text.AlignRight; text: Math.round(period.modelData.used) + "%"; font.pixelSize: 11; color: tile.ink }
-                            Label {
-                                Layout.preferredWidth: 99; horizontalAlignment: Text.AlignRight
-                                text: period.modelData.reset ? "↻ " + Qt.formatDateTime(new Date(period.modelData.reset * 1000), "dd/MM HH:mm") : "—"
-                                font.pixelSize: 11; color: Qt.alpha(tile.ink, 0.76)
-                                Accessible.name: "Resets: " + text
+                            Rectangle {
+                                Layout.fillWidth: true; implicitHeight: 6; radius: 3
+                                color: Qt.alpha(tile.ink, 0.12)
+                                Rectangle { width: parent.width * Math.min(1, period.modelData.used / 100); height: parent.height; radius: 3; color: tile.tint(profile.index) }
                             }
                         }
                     }
+                }
+            }
+            RowLayout {
+                visible: !tile.compact
+                Layout.fillWidth: true
+                Layout.topMargin: 2
+                spacing: 8
+                Label {
+                    Layout.fillWidth: true
+                    text: "The dock shows"
+                    color: Qt.alpha(tile.ink, 0.66)
+                    font.pixelSize: 12
+                }
+                SegmentedTabs {
+                    ink: tile.ink
+                    tone: tile.tint(0)
+                    current: tile.displayedPeriod
+                    model: [{id: "Weekly", label: "Weekly"}, {id: "5 hours", label: "5 hours"}]
+                    onPicked: id => tile.selectSummaryPeriod(id)
                 }
             }
         }

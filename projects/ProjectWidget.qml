@@ -7,6 +7,7 @@ import "../components"
 
 ToolButton {
     id: tile
+    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
     required property var host
     required property bool monitor
     readonly property bool keepOpen: panel.visible
@@ -70,10 +71,16 @@ ToolButton {
             }
         }
     }
-    background: Rectangle {
-        radius: 10
-        color: Qt.tint(tile.host.background, Qt.alpha(tile.host.ink, tile.hovered ? 0.10 : 0.04))
-        border.color: tile.visualFocus ? tile.tone : Qt.alpha(tile.host.ink, 0.18)
+    background: TileFace {
+        ink: tile.host.ink
+        surface: tile.host.background
+        tone: tile.tone
+        hovered: tile.hovered
+        active: panel.visible
+        focused: tile.visualFocus
+        raised: tile.host.cfg.tileFill === "raised"
+        vertical: tile.host.vertical
+        leftEdge: tile.host.leftEdge
     }
     onClicked: panel.visible = !panel.visible
     TapHandler {
@@ -142,8 +149,10 @@ ToolButton {
             }
         }
     }
-    function confirm(label, request) {
+    function confirm(label, request, code, note) {
         confirmation.question = label;
+        confirmation.code = code || "";
+        confirmation.note = note || "";
         confirmation.request = Object.assign({project: panel.key}, request);
         confirmation.open();
     }
@@ -151,16 +160,75 @@ ToolButton {
     function commandNameFor(project, id) {
         return project?.commands.find(command => command.id === id)?.name || id;
     }
+    function projectFor(id) {
+        return ProjectHub.projects.find(project => project.id === id);
+    }
+    // Wall clock for live durations; ticks only while the panel shows something running.
+    property real now: Date.now() / 1000
+    Timer {
+        running: panel.visible && tile.activeRuns.length > 0
+        repeat: true
+        triggeredOnStart: true
+        interval: 1000
+        onTriggered: tile.now = Date.now() / 1000
+    }
+    readonly property color failColor: light ? "#b03a3a" : "#ff9e9e"
+    readonly property color readyColor: light ? "#166449" : "#8de5b1"
+    readonly property color pendingColor: light ? "#865208" : "#f2c379"
+    function runWaiting(run) {
+        return run?.state === "Queued" ? (run.deps || []).map(id => runsById[id]).filter(dep =>
+            dep && !["Ready", "Completed"].includes(dep.state) && (dep.state !== "Running" || dep.readiness)) : [];
+    }
+    function runStatus(run) {
+        return run.state === "Running" && run.readiness ? "Checking readiness" : runWaiting(run).length ? "Waiting" : run.state;
+    }
+    function runPending(run) {
+        return !!run && !run.ended && ["Queued", "Starting", "Checking readiness", "Waiting"].includes(runStatus(run));
+    }
+    function runColor(run) {
+        if (!run)
+            return Qt.alpha(host.ink, 0.3);
+        const status = runStatus(run);
+        return status === "Failed" ? failColor : status === "Ready" ? readyColor : runPending(run) ? pendingColor
+            : status === "Running" ? tone : Qt.alpha(host.ink, status === "Completed" ? 0.5 : 0.34);
+    }
+    function duration(seconds) {
+        const s = Math.max(0, Math.round(seconds));
+        if (s < 60)
+            return s + "s";
+        if (s < 3600)
+            return Math.floor(s / 60) + "m " + String(s % 60).padStart(2, "0") + "s";
+        return Math.floor(s / 3600) + "h " + String(Math.floor(s % 3600 / 60)).padStart(2, "0") + "m";
+    }
+    function elapsed(run) {
+        return duration((run.ended || now) - run.started);
+    }
+    function clock(time) {
+        const date = new Date(time * 1000);
+        return Qt.formatDateTime(date, date.toDateString() === new Date().toDateString() ? "HH:mm" : "d MMM, HH:mm");
+    }
+    function runResult(run) {
+        if (!run.ended)
+            return runStatus(run).toLowerCase() + " for " + elapsed(run);
+        if (run.state === "Failed")
+            return "failed" + (run.code != null ? " with exit code " + run.code : "") + " after " + elapsed(run);
+        if (run.state === "Canceled")
+            return "stopped after " + elapsed(run);
+        return "completed in " + elapsed(run);
+    }
+    function togglePin(command) {
+        send({op: "save", command: Object.assign({}, command, {favorite: !command.favorite})});
+    }
     function startEnvironment(project) {
         const commands = project.commands.filter(command => command.environment);
         if (!commands.length)
             return;
         const sequence = commandSequence(project.commands, commands);
-        confirm("Start " + project.name + "?\n" + sequence.map(command => command.argv.join(" ")).join("\n"), {
+        confirm("Start the " + project.name + " environment?", {
             op: "all",
             project: project.id,
             confirmed: true
-        });
+        }, sequence.map(command => command.argv.join(" ")).join("\n"), "Commands start in this order.");
     }
     function commandSequence(catalog, targets) {
         const visited = new Set();
@@ -185,17 +253,19 @@ ToolButton {
         };
         if (sequence.some(c => c.confirm !== false)) {
             data.confirmed = true;
-            confirm("Run in " + project.name + "?\n" + sequence.map(c => c.argv.join(" ")).join("\n"), data);
+            confirm(sequence.length > 1 ? "Run " + command.name + " and what it depends on?" : "Run " + command.name + "?", data,
+                    sequence.map(c => c.argv.join(" ")).join("\n"), "In " + project.name);
         } else
             send(data);
     }
     function runAction(run, op) {
+        const name = commandNameFor(projectFor(run.project), run.cmd);
         const prompts = {
-            stop: "Stop this run? Associated services may be shared.",
-            restart: "Stop and restart " + run.cmd + "?",
-            start: "Run again " + run.cmd + "?"
+            stop: ["Stop " + name + "?", "Services it started may be shared with other commands."],
+            restart: ["Restart " + name + "?", "Orla stops the current run and starts it again. An open terminal follows the new run."],
+            start: ["Run " + name + " again?", ""]
         };
-        confirm(prompts[op], {op, project: run.project, run: run.id, id: run.cmd, confirmed: true});
+        confirm(prompts[op][0], {op, project: run.project, run: run.id, id: run.cmd, confirmed: true}, "", prompts[op][1]);
     }
     function save() {
         try {
@@ -277,6 +347,7 @@ ToolButton {
     }
     component B: Button {
         id: b
+        HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
         property bool primary: false
         padding: 8
         contentItem: Text {
@@ -292,6 +363,430 @@ ToolButton {
             radius: 6
             color: Qt.alpha(b.primary ? tile.tone : tile.host.ink, b.hovered ? 0.13 : b.primary ? 0.095 : 0.04)
             border.color: b.visualFocus ? tile.tone : Qt.alpha(b.primary ? tile.tone : tile.host.ink, 0.15)
+        }
+    }
+
+    component FieldLabel: Text {
+        Layout.fillWidth: true
+        textFormat: Text.PlainText
+        color: Qt.alpha(tile.host.ink, 0.78)
+        font.pixelSize: 12
+        font.weight: Font.DemiBold
+    }
+    component FieldHint: Text {
+        Layout.fillWidth: true
+        textFormat: Text.PlainText
+        color: tile.muted
+        font.pixelSize: 12
+        wrapMode: Text.WordWrap
+    }
+    component Check: CheckBox {
+        id: check
+        HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
+        spacing: 9
+        padding: 3
+        indicator: Rectangle {
+            x: check.leftPadding
+            anchors.verticalCenter: parent.verticalCenter
+            implicitWidth: 16
+            implicitHeight: 16
+            radius: 4
+            color: check.checked ? tile.tone : "transparent"
+            border.width: check.checked ? 0 : 1.4
+            border.color: check.visualFocus ? tile.tone : Qt.alpha(tile.host.ink, check.hovered ? 0.6 : 0.4)
+            LineIcon {
+                visible: check.checked
+                anchors.centerIn: parent
+                width: 12
+                height: 12
+                name: "check"
+                stroke: 2
+                color: tile.host.background
+            }
+        }
+        contentItem: Text {
+            leftPadding: check.indicator.width + check.spacing
+            text: check.text
+            textFormat: Text.PlainText
+            color: tile.host.ink
+            font.pixelSize: 13
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+    component SectionHeading: RowLayout {
+        property string title
+        property int count
+        Layout.fillWidth: true
+        Layout.leftMargin: 10
+        Layout.bottomMargin: 3
+        spacing: 7
+        Text {
+            text: parent.title
+            textFormat: Text.PlainText
+            color: Qt.alpha(tile.host.ink, 0.62)
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+        }
+        Text {
+            visible: parent.count > 0
+            text: parent.count
+            color: Qt.alpha(tile.host.ink, 0.36)
+            font.pixelSize: 11
+            font.weight: Font.Medium
+            font.features: { "tnum": 1 }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: Qt.alpha(tile.host.ink, 0.08)
+        }
+    }
+    // A status mark: hollow when idle, filled in the run's color, breathing while it starts.
+    component StatusDot: Rectangle {
+        id: dot
+        property var run: null
+        readonly property bool shown: !!run && (!run.ended || run.state === "Failed")
+        implicitWidth: 8
+        implicitHeight: 8
+        radius: 4
+        color: shown ? tile.runColor(run) : "transparent"
+        border.width: shown ? 0 : 1.3
+        border.color: Qt.alpha(tile.host.ink, 0.32)
+        SequentialAnimation on opacity {
+            running: tile.runPending(dot.run) && panel.visible
+            loops: Animation.Infinite
+            onRunningChanged: if (!running) dot.opacity = 1
+            NumberAnimation { to: 0.35; duration: 650; easing.type: Easing.InOutSine }
+            NumberAnimation { to: 1; duration: 650; easing.type: Easing.InOutSine }
+        }
+    }
+    // A live run gets a rail in its status color along the row's leading edge.
+    component Rail: Rectangle {
+        property var run: null
+        visible: !!run && !run.ended
+        x: 0
+        y: 7
+        width: 3
+        height: parent.height - 14
+        radius: 1.5
+        color: tile.runColor(run)
+    }
+    component CommandRow: Rectangle {
+        id: row
+        required property var project
+        required property var cmd
+        property var run: null
+        readonly property bool active: !!run && !run.ended
+        readonly property bool failed: !!run && !!run.ended && run.state === "Failed"
+        readonly property string rowKey: (project?.id || "") + ":" + cmd.id
+        readonly property bool expanded: panel.expanded === rowKey
+        readonly property bool hot: rowHover.hovered || expanded
+        Layout.fillWidth: true
+        implicitHeight: rowBody.implicitHeight + 10
+        radius: 8
+        color: expanded ? Qt.alpha(tile.host.ink, 0.055) : rowHover.hovered ? Qt.alpha(tile.host.ink, 0.035) : "transparent"
+        HoverHandler { id: rowHover }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: panel.expanded = row.expanded ? "" : row.rowKey
+        }
+        Rail { run: row.run }
+        ColumnLayout {
+            id: rowBody
+            x: 10
+            y: 5
+            width: parent.width - 16
+            spacing: 8
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.minimumHeight: 28
+                spacing: 10
+                StatusDot { run: row.run }
+                Text {
+                    Layout.maximumWidth: rowBody.width * 0.42
+                    text: row.cmd.name
+                    textFormat: Text.PlainText
+                    color: tile.host.ink
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                }
+                LineIcon {
+                    visible: !!row.cmd.favorite
+                    Layout.preferredWidth: 11
+                    Layout.preferredHeight: 11
+                    name: "pinned"
+                    color: Qt.alpha(tile.host.ink, 0.42)
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: (row.cmd.argv || []).join(" ")
+                    textFormat: Text.PlainText
+                    color: Qt.alpha(tile.host.ink, 0.46)
+                    font.family: "monospace"
+                    font.pixelSize: 12
+                    elide: Text.ElideRight
+                }
+                Text {
+                    visible: row.active || row.failed
+                    text: row.active ? tile.runStatus(row.run) + "  " + tile.elapsed(row.run) : "Failed"
+                    textFormat: Text.PlainText
+                    color: tile.runColor(row.run)
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    font.features: { "tnum": 1 }
+                }
+                IconButton {
+                    visible: row.hot && !row.active
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    glyph: row.cmd.favorite ? "pinned" : "pin"
+                    tip: row.cmd.favorite ? "Unpin" : "Pin to Running tab"
+                    onClicked: tile.togglePin(row.cmd)
+                }
+                IconButton {
+                    visible: row.hot && !row.active
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    glyph: "edit"
+                    tip: "Edit"
+                    onClicked: tile.edit("command", JSON.stringify(row.cmd, null, 2))
+                }
+                IconButton {
+                    visible: row.active
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    glyph: "terminal"
+                    tip: "Open in terminal"
+                    onClicked: panel.openLogsInTerminal(row.run.id)
+                }
+                IconButton {
+                    visible: row.active
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    glyph: "restart"
+                    tip: "Restart"
+                    onClicked: tile.runAction(row.run, "restart")
+                }
+                IconButton {
+                    visible: row.active
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    danger: true
+                    glyph: "stop"
+                    label: "Stop"
+                    onClicked: tile.runAction(row.run, "stop")
+                }
+                IconButton {
+                    visible: !row.active
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    primary: true
+                    glyph: "play"
+                    label: row.hot ? "Run" : ""
+                    tip: "Run"
+                    onClicked: tile.start(row.project, row.cmd)
+                }
+            }
+            ColumnLayout {
+                visible: row.expanded
+                Layout.fillWidth: true
+                Layout.leftMargin: 18
+                Layout.bottomMargin: 6
+                spacing: 8
+                T {
+                    visible: !!row.cmd.description
+                    text: row.cmd.description || ""
+                    color: Qt.alpha(tile.host.ink, 0.82)
+                    wrapMode: Text.WordWrap
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: argvText.implicitHeight + 14
+                    radius: 6
+                    color: Qt.alpha(tile.host.ink, 0.06)
+                    TextEdit {
+                        id: argvText
+                        x: 10
+                        y: 7
+                        width: parent.width - 20
+                        readOnly: true
+                        selectByMouse: true
+                        text: (row.cmd.argv || []).join(" ")
+                        textFormat: TextEdit.PlainText
+                        wrapMode: TextEdit.WrapAnywhere
+                        color: tile.host.ink
+                        selectionColor: Qt.alpha(tile.tone, 0.35)
+                        font.family: "monospace"
+                        font.pixelSize: 12
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: [row.cmd.source ? "From " + row.cmd.source : "Added in Orla",
+                           row.cmd.cwd && row.cmd.cwd !== "." ? "runs in " + row.cmd.cwd : "",
+                           row.cmd.depends?.length ? "starts after " + row.cmd.depends.map(id => tile.commandNameFor(row.project, id)).join(", ") : "",
+                           row.cmd.environment ? "part of the environment" : ""].filter(Boolean).join(", ")
+                    textFormat: Text.PlainText
+                    color: tile.muted
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: row.run ? "Last run " + tile.clock(row.run.started) + ", " + tile.runResult(row.run) + "." : "Not run yet."
+                    textFormat: Text.PlainText
+                    color: row.failed ? tile.failColor : tile.muted
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: childrenRect.height
+                    spacing: 4
+                    IconButton {
+                        visible: !!row.run
+                        ink: tile.host.ink
+                        tone: tile.tone
+                        glyph: "logs"
+                        label: "Logs"
+                        onClicked: panel.logPage(row.run)
+                    }
+                    IconButton {
+                        visible: !!row.run
+                        ink: tile.host.ink
+                        tone: tile.tone
+                        glyph: "terminal"
+                        label: "Open in terminal"
+                        onClicked: panel.openLogsInTerminal(row.run.id)
+                    }
+                    IconButton {
+                        ink: tile.host.ink
+                        tone: tile.tone
+                        glyph: "edit"
+                        label: "Edit"
+                        onClicked: tile.edit("command", JSON.stringify(row.cmd, null, 2))
+                    }
+                    IconButton {
+                        ink: tile.host.ink
+                        tone: tile.tone
+                        glyph: row.cmd.favorite ? "pinned" : "pin"
+                        label: row.cmd.favorite ? "Unpin" : "Pin"
+                        onClicked: tile.togglePin(row.cmd)
+                    }
+                    IconButton {
+                        visible: row.cmd.id.startsWith("custom:")
+                        ink: tile.host.ink
+                        tone: tile.tone
+                        danger: true
+                        glyph: "trash"
+                        label: "Delete"
+                        onClicked: tile.confirm("Delete " + row.cmd.name + "?", {op: "delete", id: row.cmd.id, project: row.project.id}, "", "Its run history stays available.")
+                    }
+                }
+            }
+        }
+    }
+    component RunRow: Rectangle {
+        id: runRow
+        required property var run
+        property var project: null
+        readonly property bool active: !run.ended
+        readonly property var waiting: tile.runWaiting(run)
+        Layout.fillWidth: true
+        implicitHeight: runBody.implicitHeight + 10
+        radius: 8
+        color: runHover.hovered ? Qt.alpha(tile.host.ink, 0.035) : "transparent"
+        HoverHandler { id: runHover }
+        Rail { run: runRow.run }
+        ColumnLayout {
+            id: runBody
+            x: 10
+            y: 5
+            width: parent.width - 16
+            spacing: 2
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.minimumHeight: 28
+                spacing: 10
+                StatusDot { run: runRow.run }
+                Text {
+                    Layout.maximumWidth: runBody.width * 0.4
+                    text: tile.commandNameFor(runRow.project, runRow.run.cmd)
+                    textFormat: Text.PlainText
+                    color: tile.host.ink
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                }
+                Text {
+                    text: tile.runStatus(runRow.run)
+                    textFormat: Text.PlainText
+                    color: tile.runColor(runRow.run)
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: runRow.active ? tile.elapsed(runRow.run)
+                        : [runRow.run.code != null && runRow.run.state === "Failed" ? "exit " + runRow.run.code : "", tile.elapsed(runRow.run), tile.clock(runRow.run.started)].filter(Boolean).join("   ")
+                    textFormat: Text.PlainText
+                    color: tile.muted
+                    font.pixelSize: 12
+                    font.features: { "tnum": 1 }
+                    elide: Text.ElideRight
+                }
+                IconButton {
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    glyph: "logs"
+                    tip: "Logs"
+                    onClicked: panel.logPage(runRow.run)
+                }
+                IconButton {
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    glyph: "terminal"
+                    tip: "Open in terminal"
+                    onClicked: panel.openLogsInTerminal(runRow.run.id)
+                }
+                IconButton {
+                    visible: runRow.active
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    glyph: "restart"
+                    tip: "Restart"
+                    onClicked: tile.runAction(runRow.run, "restart")
+                }
+                IconButton {
+                    visible: runRow.active
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    danger: true
+                    glyph: "stop"
+                    label: "Stop"
+                    onClicked: tile.runAction(runRow.run, "stop")
+                }
+                IconButton {
+                    visible: !runRow.active
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    primary: runRow.run.state === "Failed"
+                    glyph: "restart"
+                    label: "Run again"
+                    onClicked: tile.runAction(runRow.run, "start")
+                }
+            }
+            Text {
+                visible: runRow.waiting.length > 0
+                Layout.leftMargin: 18
+                Layout.bottomMargin: 4
+                text: "Waiting for " + runRow.waiting.map(dep => tile.commandNameFor(runRow.project, dep.cmd)).join(", ")
+                textFormat: Text.PlainText
+                color: tile.muted
+                font.pixelSize: 12
+            }
         }
     }
     PanelWindow {
@@ -347,9 +842,68 @@ ToolButton {
         onKeyChanged: {
             tab = "main";
             portQuery = "";
+            expanded = "";
         }
-        onTabChanged: if (scroll.contentItem)
-            scroll.contentItem.contentY = scroll.contentItem.originY
+        // The command row showing its details ("<project>:<command>"), one at a time.
+        property string expanded: ""
+        readonly property string subtitle: {
+            if (mode)
+                return "";
+            if (tile.monitor && !project)
+                return ProjectHub.projects.length ? ProjectHub.projects.length + (ProjectHub.projects.length === 1 ? " project, " : " projects, ") + (tile.partial ? "about " : "") + tile.mem(tile.memoryTotal) + " attributed RAM" : "";
+            if (logRun) {
+                const owner = tile.projectFor(logRun.project);
+                return (owner?.name || "") + "  ›  " + tile.commandNameFor(owner, logRun.cmd);
+            }
+            if (project) {
+                const home = Quickshell.env("HOME");
+                return home && project.path.startsWith(home + "/") ? "~" + project.path.slice(home.length) : project.path;
+            }
+            const count = ProjectHub.projects.length;
+            if (!count)
+                return "";
+            const commands = ProjectHub.projects.reduce((sum, p) => sum + p.commands.length, 0);
+            return count + (count === 1 ? " project, " : " projects, ") + commands + " commands" + (tile.activeRuns.length ? ", " + tile.activeRuns.length + " running" : "");
+        }
+        readonly property var commandSections: {
+            if (tile.monitor || !project || !visible)
+                return [];
+            const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+            const latest = {};
+            for (const run of runs)
+                if (!latest[run.cmd])
+                    latest[run.cmd] = run;
+            const matches = project.commands.filter(c => {
+                const text = [c.name, c.category, c.description, ...(c.argv || [])].join(" ").toLowerCase();
+                return terms.every(term => text.includes(term));
+            });
+            const running = matches.filter(c => latest[c.id] && !latest[c.id].ended);
+            const rest = matches.filter(c => !running.includes(c));
+            const sections = [];
+            if (running.length)
+                sections.push({title: "Running", items: running});
+            const pinned = rest.filter(c => c.favorite);
+            if (pinned.length)
+                sections.push({title: "Pinned", items: pinned});
+            const groups = {};
+            for (const c of rest.filter(c => !c.favorite))
+                (groups[c.category || "Other"] = groups[c.category || "Other"] || []).push(c);
+            for (const name of Object.keys(groups).sort((a, b) => a.localeCompare(b)))
+                sections.push({title: name, items: groups[name]});
+            return sections.map(section => ({
+                title: section.title,
+                items: section.items.map(cmd => ({cmd, run: latest[cmd.id] || null}))
+            }));
+        }
+        function scrollToTop() {
+            if (scroll.contentItem)
+                scroll.contentItem.contentY = scroll.contentItem.originY;
+        }
+        // Reset again once the new tab is laid out: the first reset can land on the previous tab's geometry.
+        onTabChanged: {
+            scrollToTop();
+            Qt.callLater(scrollToTop);
+        }
         property string sortBy: "total"
         property string query: ""
         property var logRun: null
@@ -424,6 +978,7 @@ ToolButton {
                 tab = "main";
                 portQuery = "";
                 query = "";
+                expanded = "";
                 logRun = null;
                 lines = [];
             }
@@ -466,11 +1021,14 @@ ToolButton {
             interval: 0
             onTriggered: panel.scrollLogsToEnd()
         }
-        Rectangle {
+        GlassSurface {
+            id: glassFace
             anchors.fill: parent
-            radius: 14
-            color: tile.host.background
-            border.color: Qt.alpha(tile.host.ink, 0.2)
+            radius: tile.host.panelRadius ?? 14
+            ink: tile.host.ink
+            background: tile.host.background
+            glass: !!tile.host.glass
+            glassOpacity: tile.host.glassOpacity ?? 0.5
         }
         ColumnLayout {
             anchors.fill: parent
@@ -478,10 +1036,13 @@ ToolButton {
             spacing: 10
             RowLayout {
                 id: header
-                B {
+                spacing: 10
+                IconButton {
                     visible: !!panel.project || !!panel.mode || !!panel.logRun
-                    text: "‹"
-                    Accessible.name: "Back"
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    glyph: "back"
+                    tip: "Back"
                     onClicked: {
                         if (panel.logRun) {
                             panel.closeLogs();
@@ -500,10 +1061,24 @@ ToolButton {
                     Layout.preferredWidth: 34
                     Layout.preferredHeight: 34
                 }
-                T {
-                    text: panel.logRun ? "Logs" : panel.project?.name || (tile.monitor ? "Project Resources" : "Project Commands")
-                    font.pixelSize: 20
-                    font.weight: Font.DemiBold
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    T {
+                        text: panel.logRun ? "Logs" : panel.mode === "command" ? (panel.original.id ? "Edit command" : "New command") : panel.project?.name || (tile.monitor ? "Project Resources" : "Project Commands")
+                        font.pixelSize: 18
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.NoWrap
+                        elide: Text.ElideRight
+                    }
+                    T {
+                        visible: !!text
+                        text: panel.subtitle
+                        color: tile.muted
+                        font.pixelSize: 12
+                        wrapMode: Text.NoWrap
+                        elide: Text.ElideMiddle
+                    }
                 }
                 RefreshButton {
                     ink: tile.host.ink
@@ -521,9 +1096,11 @@ ToolButton {
                             });
                     }
                 }
-                B {
-                    text: "×"
-                    Accessible.name: "Close"
+                IconButton {
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    glyph: "close"
+                    tip: "Close"
                     onClicked: panel.visible = false
                 }
             }
@@ -533,35 +1110,104 @@ ToolButton {
                 text: ProjectHub.error
                 color: tile.host.accent
             }
-            RowLayout {
+            SegmentedTabs {
                 visible: !tile.monitor && !panel.mode && !panel.logRun
-                B {
-                    text: panel.project ? "Commands" : "Projects"
-                    primary: panel.tab === "main"
-                    onClicked: panel.tab = "main"
-                }
-                B {
-                    visible: !panel.project
-                    text: "Active (" + tile.activeRuns.length + ")"
-                    primary: panel.activeTab
-                    onClicked: panel.tab = "active"
-                }
-                B {
-                    text: panel.project ? "Ports" : "System ports"
-                    primary: panel.portsTab
-                    onClicked: {
-                        panel.tab = "ports";
-                        if (panel.project)
-                            ProjectHub.tick();
-                    }
+                ink: tile.host.ink
+                tone: tile.tone
+                current: panel.tab
+                model: panel.project ? [
+                    {id: "main", label: "Commands", count: panel.project.commands.length},
+                    {id: "history", label: "History", count: panel.runs.length},
+                    {id: "ports", label: "Ports"}
+                ] : [
+                    {id: "main", label: "Projects", count: ProjectHub.projects.length},
+                    {id: "active", label: "Running", count: tile.activeRuns.length},
+                    {id: "ports", label: "System ports"}
+                ]
+                onPicked: id => {
+                    panel.tab = id;
+                    if (id === "ports" && panel.project)
+                        ProjectHub.tick();
                 }
             }
-            TextField {
+            RowLayout {
+                visible: !!panel.project && !panel.mode && !tile.monitor && panel.tab === "main" && !panel.logRun
                 Layout.fillWidth: true
-                visible: !!panel.project && !panel.mode && !tile.monitor && !panel.portsTab && !panel.logRun
-                placeholderText: "Search commands"
-                text: panel.query
-                onTextEdited: panel.query = text
+                spacing: 6
+                Field {
+                    id: commandFilter
+                    placeholderText: "Filter by name, script, or category"
+                    Accessible.name: "Filter commands"
+                    leftPadding: 32
+                    text: panel.query
+                    onTextEdited: panel.query = text
+                    Keys.onEscapePressed: event => {
+                        if (!text) {
+                            event.accepted = false;
+                            return;
+                        }
+                        panel.query = "";
+                    }
+                    LineIcon {
+                        x: 11
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 14
+                        height: 14
+                        name: "search"
+                        color: tile.muted
+                    }
+                }
+                IconButton {
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    glyph: "plus"
+                    label: "New command"
+                    onClicked: tile.edit("command", JSON.stringify({name: "", argv: [], category: "custom"}))
+                }
+                IconButton {
+                    id: projectMenuButton
+                    ink: tile.host.ink
+                    tone: tile.tone
+                    glyph: "more"
+                    tip: "Project actions"
+                    onClicked: projectMenu.open()
+                    Menu {
+                        id: projectMenu
+                        popupType: Popup.Item
+                        y: projectMenuButton.height + 4
+                        x: projectMenuButton.width - width
+                        palette.windowText: tile.host.ink
+                        palette.text: tile.host.ink
+                        palette.highlightedText: tile.host.ink
+                        palette.highlight: Qt.tint(tile.host.background, Qt.alpha(tile.tone, 0.14))
+                        background: Rectangle {
+                            implicitWidth: 200
+                            radius: 9
+                            color: tile.host.background
+                            border.color: Qt.alpha(tile.host.ink, 0.22)
+                        }
+                        MenuItem {
+                            HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
+                            text: "Open folder"
+                            onTriggered: Qt.openUrlExternally("file://" + panel.project.path.split("/").map(encodeURIComponent).join("/"))
+                        }
+                        MenuItem {
+                            HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
+                            text: "Rename or link Compose…"
+                            onTriggered: tile.edit("configure", JSON.stringify({
+                                name: panel.project.name,
+                                compose: panel.project.compose
+                            }, null, 2))
+                        }
+                        MenuSeparator {}
+                        MenuItem {
+                            HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
+                            text: "Remove project…"
+                            onTriggered: tile.confirm("Remove " + panel.project.name + " from Orla?", {op: "remove"}, "",
+                                                      "The folder stays on disk, and discovery will not add it back. Stop its running commands first.")
+                        }
+                    }
+                }
             }
             RowLayout {
                 visible: !tile.monitor && panel.portsTab && !panel.mode && !panel.logRun
@@ -603,7 +1249,7 @@ ToolButton {
                         Layout.fillWidth: true
                         RowLayout {
                             id: summary
-                            visible: ProjectHub.projects.length > 0
+                            visible: tile.monitor && ProjectHub.projects.length > 0
                             Layout.fillWidth: true
                             readonly property var metrics: ProjectHub.projects.map(p => p.metric || {})
                             Repeater {
@@ -626,7 +1272,7 @@ ToolButton {
                             }
                         }
                         Rectangle {
-                            visible: ProjectHub.projects.length > 0
+                            visible: tile.monitor && ProjectHub.projects.length > 0
                             Layout.fillWidth: true
                             implicitHeight: 1
                             color: Qt.alpha(tile.host.ink, 0.12)
@@ -651,23 +1297,36 @@ ToolButton {
                             Layout.fillWidth: true
                             Layout.preferredHeight: childrenRect.height
                             spacing: 6
-                            B {
-                                primary: true
-                                text: "Add folder"
+                            IconButton {
+                                ink: tile.host.ink
+                                tone: tile.tone
+                                primary: !ProjectHub.projects.length
+                                glyph: "plus"
+                                label: "Add project folder"
                                 onClicked: tile.edit("add", "")
                             }
-                            B {
-                                text: "Discover projects"
+                            IconButton {
+                                ink: tile.host.ink
+                                tone: tile.tone
+                                glyph: "search"
+                                label: "Discover projects in a folder"
                                 onClicked: tile.edit("discover", "")
                             }
-                            B {
+                            IconButton {
                                 visible: tile.monitor
-                                text: panel.sortBy === "total" ? "Sort by CPU" : "Sort by RAM"
+                                ink: tile.host.ink
+                                tone: tile.tone
+                                glyph: "chevron-down"
+                                label: panel.sortBy === "total" ? "Sorted by RAM" : "Sorted by CPU"
+                                tip: "Change the sort order"
                                 onClicked: panel.sortBy = panel.sortBy === "total" ? "totalCpu" : "total"
                             }
-                            B {
+                            IconButton {
                                 visible: tile.monitor
-                                text: "Intervals"
+                                ink: tile.host.ink
+                                tone: tile.tone
+                                glyph: "clock"
+                                label: "Sampling intervals"
                                 onClicked: tile.edit("interval", JSON.stringify({
                                     open: ProjectHub.intervalSeconds,
                                     closed: ProjectHub.idleSeconds
@@ -678,7 +1337,7 @@ ToolButton {
                             model: panel.visible && !panel.project && !panel.mode ? [...new Set((ProjectHub.docker?.rows || []).filter(r => r.workingDir).map(r => r.project))].filter(n => !ProjectHub.projects.some(p => p.compose.includes(n))) : []
                             delegate: B {
                                 required property string modelData
-                                text: "Importar Compose · " + modelData
+                                text: "Import Compose project " + modelData
                                 onClicked: tile.send({
                                     op: "importDocker",
                                     name: modelData
@@ -699,7 +1358,7 @@ ToolButton {
                                         implicitWidth: 8
                                         implicitHeight: 8
                                         radius: 4
-                                        color: running || m.processes?.length || m.containers?.some(c => c.state === "running") ? tile.tone : Qt.alpha(tile.host.ink, 0.22)
+                                        color: running || (tile.monitor && (m.processes?.length || m.containers?.some(c => c.state === "running"))) ? tile.tone : Qt.alpha(tile.host.ink, 0.22)
                                     }
                                     T {
                                         text: modelData.name
@@ -708,9 +1367,11 @@ ToolButton {
                                         wrapMode: Text.NoWrap
                                     }
                                     Text {
-                                        color: tile.muted
+                                        color: !tile.monitor && running ? tile.tone : tile.muted
                                         font.pixelSize: 12
-                                        text: tile.monitor ? (m.partial || m.approxMemory ? "≈" : "") + tile.mem(m.total) + "    " + (m.cpuPartial ? "≈" : "") + (m.totalCpu || 0).toFixed(1) + "%" : running + " running"
+                                        font.weight: !tile.monitor && running ? Font.DemiBold : Font.Normal
+                                        text: tile.monitor ? (m.partial || m.approxMemory ? "≈" : "") + tile.mem(m.total) + "    " + (m.cpuPartial ? "≈" : "") + (m.totalCpu || 0).toFixed(1) + "%"
+                                            : running ? running + " running" : modelData.commands.length + (modelData.commands.length === 1 ? " command" : " commands")
                                     }
                                     Text {
                                         color: tile.muted
@@ -802,26 +1463,30 @@ ToolButton {
                     ColumnLayout {
                         visible: !!panel.project && !panel.mode && !panel.portsTab
                         Layout.fillWidth: true
-                        T {
-                            text: panel.project?.path || ""
-                            color: tile.muted
-                        }
+
                         T {
                             visible: !!panel.project?.error
                             text: panel.project?.error || ""
                         }
                         Flow {
+                            visible: tile.monitor
                             Layout.fillWidth: true
                             Layout.preferredHeight: childrenRect.height
                             spacing: 6
-                            B {
-                                text: "Open folder"
+                            IconButton {
+                                ink: tile.host.ink
+                                tone: tile.tone
+                                glyph: "folder"
+                                label: "Open folder"
                                 onClicked: Qt.openUrlExternally("file://" + panel.project.path.split("/").map(encodeURIComponent).join("/"))
                             }
-                            B {
+                            IconButton {
                                 id: editorButton
                                 visible: tile.monitor
-                                text: "Open in editor ▾"
+                                ink: tile.host.ink
+                                tone: tile.tone
+                                glyph: "edit"
+                                label: "Open in editor"
                                 onClicked: editorMenu.open()
                                 Menu {
                                     id: editorMenu
@@ -853,6 +1518,7 @@ ToolButton {
                                             }
                                         ]
                                         delegate: MenuItem {
+                                            HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                                             required property var modelData
                                             text: modelData.name
                                             onTriggered: tile.send({
@@ -863,18 +1529,24 @@ ToolButton {
                                     }
                                 }
                             }
-                            B {
-                                text: "Configure"
+                            IconButton {
+                                ink: tile.host.ink
+                                tone: tile.tone
+                                glyph: "more"
+                                label: "Rename or link Compose"
                                 onClicked: tile.edit("configure", JSON.stringify({
                                     name: panel.project.name,
                                     compose: panel.project.compose
                                 }, null, 2))
                             }
-                            B {
-                                text: "Remove"
-                                onClicked: tile.confirm("Remove this project from the registry?", {
-                                    op: "remove"
-                                })
+                            IconButton {
+                                ink: tile.host.ink
+                                tone: tile.tone
+                                danger: true
+                                glyph: "trash"
+                                label: "Remove"
+                                onClicked: tile.confirm("Remove " + panel.project.name + " from Orla?", {op: "remove"}, "",
+                                                        "The folder stays on disk, and discovery will not add it back. Stop its running commands first.")
                             }
                         }
                         T {
@@ -914,10 +1586,12 @@ ToolButton {
                             tone: tile.tone
                             processes: panel.visible && tile.monitor ? panel.metric.processes || [] : []
                         }
-                        T {
+                        SectionLabel {
                             visible: tile.monitor
-                            text: "Docker"
-                            font.bold: true
+                            Layout.topMargin: 6
+                            ink: tile.host.ink
+                            title: "Docker"
+                            count: panel.metric.containers?.length || 0
                         }
                         T {
                             visible: tile.monitor && !panel.metric.containers?.length
@@ -935,100 +1609,61 @@ ToolButton {
                             visible: !!panel.metric.ports?.length && tile.monitor
                             text: "Ports   " + (panel.metric.ports || []).join(", ")
                         }
-                        Repeater {
-                            model: (panel.visible && !panel.mode ? panel.project?.commands || [] : []).filter(c => (c.name + " " + c.category).toLowerCase().includes(panel.query.toLowerCase())).sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) || String(a.category).localeCompare(String(b.category)))
-                            delegate: ColumnLayout {
-                                required property var modelData
-                                readonly property var cmd: modelData
-                                readonly property var latest: panel.runs.find(r => r.cmd === cmd.id)
+                        ColumnLayout {
+                            id: commandList
+                            visible: !tile.monitor && panel.tab === "main"
+                            Layout.fillWidth: true
+                            spacing: 14
+                            ColumnLayout {
+                                visible: !panel.commandSections.length
                                 Layout.fillWidth: true
+                                Layout.topMargin: 18
                                 spacing: 6
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.topMargin: 7
-                                    Layout.bottomMargin: 5
-                                    implicitHeight: 1
-                                    color: Qt.alpha(tile.host.ink, 0.16)
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    T {
-                                        text: (cmd.favorite ? "★  " : "") + cmd.name
-                                        font.pixelSize: 16
-                                        font.weight: Font.DemiBold
-                                    }
-                                    Text {
-                                        text: cmd.category || "Local"
-                                        color: tile.muted
-                                        textFormat: Text.PlainText
-                                    }
-                                    Text {
-                                        visible: !!latest
-                                        text: latest?.state || ""
-                                        color: tile.tone
-                                        font.weight: Font.Medium
-                                        textFormat: Text.PlainText
-                                    }
+                                T {
+                                    text: panel.query.trim() ? "No commands match “" + panel.query.trim() + "”" : "No commands found"
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
                                 }
                                 T {
-                                    visible: !!cmd.description
-                                    text: cmd.description || ""
-                                }
-                                T {
-                                    text: cmd.argv.join(" ")
-                                    font.family: "monospace"
-                                    font.pixelSize: 12
+                                    text: panel.query.trim() ? "Try part of the name, the script it runs, or its category." : "Orla reads package.json scripts, Makefile and justfile targets, Taskfile tasks, and Compose services. You can also add your own."
                                     color: tile.muted
+                                    wrapMode: Text.WordWrap
                                 }
-                                T {
-                                    font.pixelSize: 11
-                                    text: (cmd.source ? cmd.source + "  ·  " : "") + cmd.id
-                                    color: tile.muted
+                                IconButton {
+                                    Layout.topMargin: 4
+                                    ink: tile.host.ink
+                                    tone: tile.tone
+                                    primary: true
+                                    glyph: panel.query.trim() ? "close" : "plus"
+                                    label: panel.query.trim() ? "Clear filter" : "New command"
+                                    onClicked: {
+                                        if (panel.query.trim()) {
+                                            panel.query = "";
+                                            commandFilter.forceActiveFocus();
+                                        } else
+                                            tile.edit("command", JSON.stringify({name: "", argv: [], category: "custom"}));
+                                    }
                                 }
-                                Flow {
-                                    visible: !tile.monitor
+                            }
+                            Repeater {
+                                model: commandList.visible ? panel.commandSections : []
+                                delegate: ColumnLayout {
+                                    id: commandSection
+                                    required property var modelData
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: childrenRect.height
-                                    spacing: 5
-                                    B {
-                                        primary: true
-                                        text: "Run"
-                                        onClicked: tile.start(panel.project, cmd)
+                                    spacing: 1
+                                    SectionHeading {
+                                        title: commandSection.modelData.title
+                                        count: commandSection.modelData.items.length
                                     }
-                                    B {
-                                        visible: !!latest
-                                        text: "Logs"
-                                        onClicked: panel.logPage(latest)
-                                    }
-                                    B {
-                                        visible: !!latest && !latest.ended
-                                        text: "Stop"
-                                        onClicked: tile.confirm("Stop " + cmd.name + "?", {
-                                            op: "stop",
-                                            run: latest.id,
-                                            confirmed: true
-                                        })
-                                    }
-                                    B {
-                                        text: "Edit"
-                                        onClicked: tile.edit("command", JSON.stringify(cmd, null, 2))
-                                    }
-                                    B {
-                                        text: cmd.favorite ? "Unpin" : "Favorite"
-                                        onClicked: tile.send({
-                                            op: "save",
-                                            command: Object.assign({}, cmd, {
-                                                favorite: !cmd.favorite
-                                            })
-                                        })
-                                    }
-                                    B {
-                                        visible: cmd.id.startsWith("custom:")
-                                        text: "Delete"
-                                        onClicked: tile.confirm("Delete this command?", {
-                                            op: "delete",
-                                            id: cmd.id
-                                        })
+                                    Repeater {
+                                        model: commandSection.modelData.items
+                                        delegate: CommandRow {
+                                            required property var modelData
+                                            project: panel.project
+                                            cmd: modelData.cmd
+                                            run: modelData.run
+                                        }
                                     }
                                 }
                             }
@@ -1036,214 +1671,87 @@ ToolButton {
                     }
                     ColumnLayout {
                         id: runList
-                        visible: !tile.monitor && !panel.mode && (panel.activeTab || (!!panel.project && !panel.portsTab))
+                        visible: !tile.monitor && !panel.mode && (panel.activeTab || (!!panel.project && panel.tab === "history"))
                         Layout.fillWidth: true
-                        spacing: 12
-                        T {
-                            visible: !panel.activeTab
-                            text: "Runs and history"
-                            font.bold: true
-                        }
-                        T {
-                            visible: panel.activeTab && !panel.quickGroups.length
-                            text: "No active runs or favorites yet."
-                            color: tile.muted
-                            Layout.topMargin: 8
+                        spacing: 18
+                        ColumnLayout {
+                            visible: panel.activeTab ? !panel.quickGroups.length : !panel.runs.length
+                            Layout.fillWidth: true
+                            Layout.topMargin: 18
+                            spacing: 6
+                            T {
+                                text: panel.activeTab ? "Nothing is running" : "No runs yet"
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                            }
+                            T {
+                                text: panel.activeTab ? "Running commands and recent failures show up here. Pin the commands you use often to start them from this tab."
+                                                      : "Runs of this project's commands appear here with their logs. Orla keeps the latest 100 finished runs."
+                                color: tile.muted
+                                wrapMode: Text.WordWrap
+                            }
                         }
                         Repeater {
                             model: !runList.visible || !panel.visible ? [] : panel.activeTab ? panel.quickGroups : [{
                                 project: panel.project,
                                 runs: panel.runs
                             }]
-                            delegate: Pane {
+                            delegate: ColumnLayout {
                                 id: runGroup
                                 required property var modelData
                                 readonly property var group: modelData
-                                padding: panel.activeTab ? 12 : 0
                                 Layout.fillWidth: true
-                                background: Rectangle {
+                                spacing: 1
+                                RowLayout {
                                     visible: panel.activeTab
-                                    radius: 10
-                                    color: Qt.alpha(tile.host.ink, 0.027)
-                                    border.color: Qt.alpha(tile.host.ink, 0.13)
-                                }
-                                contentItem: ColumnLayout {
-                                    spacing: 10
-                                    RowLayout {
-                                        visible: panel.activeTab
-                                        Layout.fillWidth: true
-                                        T {
-                                            text: runGroup.group.project?.name || ""
-                                            font.pixelSize: 16
-                                            font.weight: Font.DemiBold
-                                            wrapMode: Text.NoWrap
-                                            elide: Text.ElideRight
-                                        }
-                                        B {
-                                            visible: !!runGroup.group.hasEnvironment
-                                            text: "Start environment"
-                                            primary: true
-                                            onClicked: tile.startEnvironment(runGroup.group.project)
-                                        }
+                                    Layout.fillWidth: true
+                                    Layout.bottomMargin: 4
+                                    spacing: 8
+                                    T {
+                                        text: runGroup.group.project?.name || ""
+                                        font.pixelSize: 14
+                                        font.weight: Font.DemiBold
+                                        wrapMode: Text.NoWrap
+                                        elide: Text.ElideRight
                                     }
-                                    Repeater {
-                                        model: panel.activeTab ? [
-                                            {name: "Active runs", runs: runGroup.group.runs},
-                                            {name: "Recent failures", runs: runGroup.group.failures},
-                                            {name: "Favorites", favorites: runGroup.group.favorites}
-                                        ].filter(section => section.runs?.length || section.favorites?.length)
-                                            : [{runs: runGroup.group.runs}]
-                                        delegate: ColumnLayout {
-                                            id: runSection
-                                            required property int index
-                                            required property var modelData
-                                            Layout.fillWidth: true
-                                            spacing: 0
-                                            Rectangle {
-                                                visible: panel.activeTab && runSection.index > 0
-                                                Layout.fillWidth: true
-                                                Layout.bottomMargin: 8
-                                                implicitHeight: 1
-                                                color: Qt.alpha(tile.host.ink, 0.12)
-                                            }
-                                            T {
-                                                visible: panel.activeTab
-                                                text: runSection.modelData.name || ""
-                                                font.pixelSize: 11
-                                                font.weight: Font.DemiBold
-                                                color: tile.muted
-                                                Layout.bottomMargin: 4
-                                            }
-                                            Repeater {
-                                                model: runSection.modelData.favorites || []
-                                                delegate: RowLayout {
-                                                    id: favoriteRow
-                                                    required property var modelData
-                                                    Layout.fillWidth: true
-                                                    Layout.topMargin: 3
-                                                    Layout.bottomMargin: 3
-                                                    T {
-                                                        text: "★  " + favoriteRow.modelData.name
-                                                        font.weight: Font.Medium
-                                                        wrapMode: Text.NoWrap
-                                                        elide: Text.ElideRight
-                                                    }
-                                                    B {
-                                                        text: "Run"
-                                                        padding: 6
-                                                        primary: true
-                                                        onClicked: tile.start(runGroup.group.project, favoriteRow.modelData)
-                                                    }
-                                                }
-                                            }
-                                            Repeater {
-                                                model: runSection.modelData.runs || []
-                                                delegate: ColumnLayout {
-                                                    id: runRow
-                                                    required property int index
-                                                    required property var modelData
-                                                    readonly property var r: modelData
-                                                    readonly property var project: runGroup.group.project
-                                                    readonly property bool favorite: !!project?.commands.find(command => command.id === r.cmd)?.favorite
-                                                    readonly property var waiting: r.state === "Queued" ? (r.deps || []).map(id => tile.runsById[id]).filter(dep =>
-                                                        dep && !["Ready", "Completed"].includes(dep.state) && (dep.state !== "Running" || dep.readiness)) : []
-                                                    readonly property string status: r.state === "Running" && r.readiness ? "Checking readiness" : waiting.length ? "Waiting for dependency" : r.state
-                                                    readonly property color statusColor: r.state === "Failed" ? (tile.light ? "#a43939" : "#ff9e9e") :
-                                                        r.state === "Ready" ? (tile.light ? "#166449" : "#8de5b1") :
-                                                        r.state === "Queued" || r.state === "Starting" || status === "Checking readiness" ? (tile.light ? "#865208" : "#f2c379") : tile.tone
-                                                    Layout.fillWidth: true
-                                                    spacing: 0
-                                                    Rectangle {
-                                                        visible: !panel.activeTab || runRow.index > 0
-                                                        Layout.fillWidth: true
-                                                        implicitHeight: 1
-                                                        color: Qt.alpha(tile.host.ink, 0.12)
-                                                    }
-                                                    GridLayout {
-                                                        Layout.fillWidth: true
-                                                        Layout.topMargin: 7
-                                                        Layout.bottomMargin: 7
-                                                        columns: panel.activeTab && width >= 500 ? 2 : 1
-                                                        columnSpacing: 12
-                                                        rowSpacing: 6
-                                                        ColumnLayout {
-                                                            Layout.fillWidth: true
-                                                            spacing: 4
-                                                            RowLayout {
-                                                                Layout.fillWidth: true
-                                                                T {
-                                                                    text: (panel.activeTab && runRow.favorite ? "★  " : "") + tile.commandNameFor(runRow.project, runRow.r.cmd)
-                                                                    font.weight: Font.DemiBold
-                                                                    wrapMode: Text.NoWrap
-                                                                    elide: Text.ElideRight
-                                                                }
-                                                                Rectangle {
-                                                                    radius: 5
-                                                                    implicitWidth: runStatus.implicitWidth + 12
-                                                                    implicitHeight: runStatus.implicitHeight + 5
-                                                                    color: Qt.alpha(runRow.statusColor, 0.12)
-                                                                    Label {
-                                                                        id: runStatus
-                                                                        anchors.centerIn: parent
-                                                                        text: runRow.status
-                                                                        textFormat: Text.PlainText
-                                                                        color: runRow.statusColor
-                                                                        font.pixelSize: 11
-                                                                        font.weight: Font.Medium
-                                                                    }
-                                                                }
-                                                            }
-                                                            T {
-                                                                visible: runRow.waiting.length > 0
-                                                                text: "Waiting for " + runRow.waiting.map(dep => tile.commandNameFor(runRow.project, dep.cmd)).join(", ")
-                                                                color: tile.muted
-                                                                font.pixelSize: 12
-                                                            }
-                                                            T {
-                                                                text: [Math.max(0, Math.round((runRow.r.ended || Date.now() / 1000) - runRow.r.started)) + " s", runRow.r.pid ? "PID " + runRow.r.pid : "#" + runRow.r.id.slice(0, 8), runRow.r.code == null ? "" : "exit " + runRow.r.code].filter(Boolean).join("  ·  ")
-                                                                color: tile.muted
-                                                                font.pixelSize: 11
-                                                            }
-                                                        }
-                                                        RowLayout {
-                                                            Layout.alignment: (panel.activeTab ? Qt.AlignRight : Qt.AlignLeft) | Qt.AlignVCenter
-                                                            spacing: 5
-                                                            B {
-                                                                text: "Logs"
-                                                                padding: 6
-                                                                onClicked: panel.logPage(runRow.r)
-                                                            }
-                                                            B {
-                                                                visible: panel.activeTab
-                                                                text: "Terminal"
-                                                                Accessible.name: "Open logs in terminal"
-                                                                padding: 6
-                                                                onClicked: panel.openLogsInTerminal(runRow.r.id)
-                                                            }
-                                                            B {
-                                                                visible: !runRow.r.ended
-                                                                text: "Stop"
-                                                                padding: 6
-                                                                onClicked: tile.runAction(runRow.r, "stop")
-                                                            }
-                                                            B {
-                                                                visible: !runRow.r.ended
-                                                                text: "Restart"
-                                                                padding: 6
-                                                                onClicked: tile.runAction(runRow.r, "restart")
-                                                            }
-                                                            B {
-                                                                visible: !!runRow.r.ended
-                                                                text: "Run again"
-                                                                padding: 6
-                                                                primary: panel.activeTab
-                                                                onClicked: tile.runAction(runRow.r, "start")
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
+                                    IconButton {
+                                        ink: tile.host.ink
+                                        tone: tile.tone
+                                        glyph: "chevron"
+                                        tip: "Open " + (runGroup.group.project?.name || "project")
+                                        onClicked: panel.key = runGroup.group.project.id
+                                    }
+                                    IconButton {
+                                        visible: !!runGroup.group.hasEnvironment
+                                        ink: tile.host.ink
+                                        tone: tile.tone
+                                        primary: true
+                                        glyph: "play"
+                                        label: "Start environment"
+                                        onClicked: tile.startEnvironment(runGroup.group.project)
+                                    }
+                                }
+                                Repeater {
+                                    model: [...(runGroup.group.runs || []), ...(runGroup.group.failures || [])]
+                                    delegate: RunRow {
+                                        required property var modelData
+                                        run: modelData
+                                        project: runGroup.group.project
+                                    }
+                                }
+                                SectionHeading {
+                                    visible: panel.activeTab && !!runGroup.group.favorites?.length
+                                    Layout.topMargin: 6
+                                    title: "Pinned"
+                                    count: runGroup.group.favorites?.length || 0
+                                }
+                                Repeater {
+                                    model: panel.activeTab ? runGroup.group.favorites || [] : []
+                                    delegate: CommandRow {
+                                        required property var modelData
+                                        project: runGroup.group.project
+                                        cmd: modelData
+                                        run: null
                                     }
                                 }
                             }
@@ -1258,8 +1766,8 @@ ToolButton {
                                     discover: "Folder containing the projects",
                                     configure: "Name and Compose associations",
                                     interval: "Intervals in seconds",
-                                    command: "Command definition"
                                 })[panel.mode] || ""
+                            visible: !!text
                             font.bold: true
                         }
                         Field {
@@ -1275,71 +1783,109 @@ ToolButton {
                         ColumnLayout {
                             visible: panel.mode === "command"
                             Layout.fillWidth: true
+                            spacing: 6
+                            FieldLabel { text: "Name" }
                             Field {
                                 id: commandName
-                                placeholderText: "Command name"
+                                placeholderText: "dev server"
+                                Accessible.name: "Name"
                             }
-                            Field {
-                                id: commandDescription
-                                placeholderText: "Description (optional)"
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 2
+                                    spacing: 6
+                                    FieldLabel { text: "Description" }
+                                    Field {
+                                        id: commandDescription
+                                        placeholderText: "Optional"
+                                        Accessible.name: "Description"
+                                    }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    spacing: 6
+                                    FieldLabel { text: "Group" }
+                                    Field {
+                                        id: commandCategory
+                                        placeholderText: "custom"
+                                        Accessible.name: "Group in the command list"
+                                    }
+                                }
                             }
-                            Field {
-                                id: commandCategory
-                                placeholderText: "Category"
-                            }
-                            T {
-                                text: "Executable and arguments"
-                                font.weight: Font.DemiBold
-                            }
+                            FieldLabel { text: "Command" }
                             Field {
                                 id: commandArgs
                                 readOnly: !!panel.original.source
-                                placeholderText: '["python", "-m", "http.server"]'
+                                opacity: readOnly ? 0.7 : 1
+                                font.family: "monospace"
+                                placeholderText: '["python", "-m", "http.server", "8000"]'
+                                Accessible.name: "Command"
                             }
-                            CheckBox {
-                                id: inEnvironment
-                                text: "Include when starting the environment"
-                                palette.windowText: tile.host.ink
+                            FieldHint {
+                                text: panel.original.source ? "Discovered in " + panel.original.source + ". Change the script there to change what it runs."
+                                                            : "A JSON list: the program, then each argument."
                             }
-                            CheckBox {
+                            SectionHeading {
+                                Layout.topMargin: 12
+                                Layout.leftMargin: 0
+                                title: "Starting"
+                                count: 0
+                            }
+                            Check {
                                 id: needsConfirm
-                                text: "Require confirmation"
-                                palette.windowText: tile.host.ink
+                                text: "Ask before running"
                             }
-                            T {
-                                text: "Startup order"
-                                font.weight: Font.DemiBold
+                            Check {
+                                id: inEnvironment
+                                text: "Start with the project environment"
+                            }
+                            FieldLabel {
+                                Layout.topMargin: 6
+                                text: "Ready when this URL responds"
                             }
                             Field {
                                 id: httpReadiness
-                                placeholderText: "HTTP readiness URL (optional)"
-                                Accessible.name: "HTTP readiness URL"
+                                placeholderText: "http://localhost:8000/health"
+                                Accessible.name: "Readiness URL"
                             }
-                            T {
-                                text: "Use an endpoint that responds successfully when this command is ready, such as a health check."
-                                color: tile.muted
-                                font.pixelSize: 12
+                            FieldHint {
+                                text: "Optional. Commands that start after this one wait for it. Without a URL, they wait until it is running."
                             }
-                            B {
-                                text: "Run after" + (tile.selectedDependencies.length ? " (" + tile.selectedDependencies.length + ")" : "")
-                                onClicked: dependencyPicker.visible = !dependencyPicker.visible
-                            }
-                            T {
-                                visible: tile.selectedDependencies.length > 0
-                                text: tile.selectedDependencies.map(id => tile.commandNameFor(panel.project, id)).join(", ")
-                                color: tile.muted
-                                font.pixelSize: 12
+                            RowLayout {
+                                Layout.topMargin: 6
+                                spacing: 8
+                                IconButton {
+                                    ink: tile.host.ink
+                                    tone: tile.tone
+                                    glyph: dependencyPicker.visible ? "chevron-down" : "chevron"
+                                    label: "Start after other commands" + (tile.selectedDependencies.length ? " (" + tile.selectedDependencies.length + ")" : "")
+                                    onClicked: dependencyPicker.visible = !dependencyPicker.visible
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    visible: tile.selectedDependencies.length > 0 && !dependencyPicker.visible
+                                    text: tile.selectedDependencies.map(id => tile.commandNameFor(panel.project, id)).join(", ")
+                                    textFormat: Text.PlainText
+                                    color: tile.muted
+                                    font.pixelSize: 12
+                                    elide: Text.ElideRight
+                                }
                             }
                             ColumnLayout {
                                 id: dependencyPicker
                                 visible: false
                                 Layout.fillWidth: true
+                                Layout.leftMargin: 8
+                                spacing: 2
                                 Repeater {
                                     model: dependencyPicker.visible && panel.mode === "command" ? (panel.project?.commands || []).filter(command => command.id !== panel.original.id) : []
-                                    delegate: CheckBox {
+                                    delegate: Check {
                                         required property var modelData
                                         text: modelData.name
-                                        palette.windowText: tile.host.ink
                                         checked: tile.selectedDependencies.includes(modelData.id)
                                         onToggled: {
                                             const id = modelData.id;
@@ -1348,10 +1894,10 @@ ToolButton {
                                     }
                                 }
                             }
-                            CheckBox {
+                            Check {
                                 id: advanced
-                                text: "Advanced settings"
-                                palette.windowText: tile.host.ink
+                                Layout.topMargin: 6
+                                text: "Show advanced settings (JSON)"
                             }
                         }
                         Field {
@@ -1375,9 +1921,18 @@ ToolButton {
                                 color: Qt.alpha(tile.host.ink, 0.06)
                             }
                         }
-                        B {
-                            text: "Save"
-                            onClicked: tile.save()
+                        RowLayout {
+                            Layout.topMargin: 6
+                            spacing: 6
+                            B {
+                                text: "Cancel"
+                                onClicked: panel.mode = ""
+                            }
+                            B {
+                                primary: true
+                                text: panel.mode === "command" ? (panel.original.id ? "Save command" : "Add command") : panel.mode === "add" ? "Add project" : panel.mode === "discover" ? "Discover projects" : "Save"
+                                onClicked: tile.save()
+                            }
                         }
                     }
                 }
@@ -1402,8 +1957,11 @@ ToolButton {
                             }
                         }
                     }
-                    B {
-                        text: "Open in terminal"
+                    IconButton {
+                        ink: tile.host.ink
+                        tone: tile.tone
+                        glyph: "terminal"
+                        label: "Open in terminal"
                         enabled: !!panel.logRun
                         onClicked: panel.openLogsInTerminal(panel.logRun.id)
                     }
@@ -1458,47 +2016,67 @@ ToolButton {
             focus: true
             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
             property string question: ""
+            property string code: ""
+            property string note: ""
             property var request: null
             onClosed: {
                 question = "";
+                code = "";
+                note = "";
                 request = null;
             }
             Overlay.modal: Rectangle {
                 color: "#55000000"
             }
             background: Rectangle {
-                radius: 12
+                radius: tile.host.panelRadius ?? 12
                 color: tile.host.background
                 border.color: Qt.alpha(tile.host.ink, 0.22)
             }
             contentItem: ColumnLayout {
                 spacing: 10
                 T {
-                    text: "Confirm action"
-                    font.pixelSize: 16
+                    text: confirmation.question
+                    font.pixelSize: 15
                     font.weight: Font.DemiBold
+                    wrapMode: Text.WordWrap
+                }
+                T {
+                    visible: !!confirmation.note
+                    text: confirmation.note
+                    color: tile.muted
+                    wrapMode: Text.WordWrap
                 }
                 ScrollView {
                     id: questionView
+                    visible: !!confirmation.code
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(questionText.implicitHeight, 168, Math.max(48, panel.height - 112))
+                    Layout.preferredHeight: Math.min(questionText.implicitHeight, 168, Math.max(48, panel.height - 140))
                     contentWidth: availableWidth
                     clip: true
+                    background: Rectangle {
+                        radius: 6
+                        color: Qt.alpha(tile.host.ink, 0.06)
+                    }
                     T {
                         id: questionText
                         width: questionView.availableWidth
-                        text: confirmation.question
+                        padding: 10
+                        text: confirmation.code
+                        font.family: "monospace"
+                        font.pixelSize: 12
                         wrapMode: Text.WrapAnywhere
                     }
                 }
                 RowLayout {
                     Layout.alignment: Qt.AlignRight
+                    Layout.topMargin: 4
                     B {
                         text: "Cancel"
                         onClicked: confirmation.close()
                     }
                     B {
-                        text: confirmation.request?.op === "all" ? "Start environment" : confirmation.request?.op === "start" ? "Run" : "Confirm"
+                        text: ({all: "Start environment", start: "Run", stop: "Stop", restart: "Restart", remove: "Remove project", delete: "Delete command"})[confirmation.request?.op] || "Confirm"
                         primary: true
                         onClicked: {
                             const request = confirmation.request;

@@ -34,7 +34,7 @@ def dispatch(expr):
         raise RuntimeError("Hyprland rejected the operation")
 
 
-VISUAL_DEFAULTS = dict(extraClaudeProfile=None, githubExcludedOrg="", islands=False, dockLayout=None, dockFinish="classic", fileTray=True, usageCompact=False, githubCompact=False, usageWidget=False, githubWidget=False, mediaPlayer=True, glass=True, glassTransparency=60, reduceMotion=False, launchAnimation=True, indicators=True, appearance="system")
+VISUAL_DEFAULTS = dict(extraClaudeProfile=None, githubExcludedOrg="", islands=False, dockLayout=None, dockFinish="classic", tileFill="classic", grassfieldTransitions=False, fileTray=True, usageCompact=False, githubCompact=False, usageWidget=False, githubWidget=False, mediaPlayer=True, glass=True, glassTransparency=60, dockRounding=None, dockExtraThickness=0, dockDepth=False, fillEdge=False, reduceMotion=False, launchAnimation=True, indicators=True, appearance="system")
 theme_path = Path(os.getenv("XDG_STATE_HOME", Path.home() / ".local/state")) / "omarchy/current/theme/colors.toml"
 visual_cache = {}
 visual_checked = -10.
@@ -180,9 +180,9 @@ def without_slide(w):
         dispatch(f'hl.dsp.window.set_prop({{{prop}, value="unset"}})')
 
 
-def restore(w, place=False):
+def restore(w, place=False, preserve_origin=False):
     dest = origin(w)
-    if dest not in {s["id"] for s in query("workspaces")}:
+    if not (preserve_origin and dest > 0) and dest not in {s["id"] for s in query("workspaces")}:
         dest = query("activeworkspace")["id"]
     if dest < 1:
         raise RuntimeError("Select a regular workspace to recover windows")
@@ -212,9 +212,9 @@ def window_action(action, address):
         with without_slide(w):
             move(w, PARK)
             dispatch(f'hl.dsp.focus({{workspace="{ws}"}})')
-    elif action == "focus":
+    elif action in ("focus", "overview-focus"):
         if parked(w) or native_parked(w):
-            restore(w, place=True)
+            restore(w, place=True, preserve_origin=action == "overview-focus")
         if w["floating"]:
             dispatch(f'hl.dsp.window.alter_zorder({{ mode="top", {target(w)} }})')
         expr = f"""local old = hl.get_config("cursor.no_warps")
@@ -236,16 +236,50 @@ def confirm(message):
     return subprocess.call(["zenity", "--question", "--default-cancel", "--text", message]) == 0
 
 
+def grassfield_window(action, address, coordinates):
+    if action not in ("minimize", "focus"):
+        raise ValueError("Invalid Grassfield window action")
+    window = next((w for w in query("clients") if w["address"] == address), None)
+    if not window:
+        return
+    target(window)
+    x, y, width, height = map(int, coordinates)
+    minimizing = action == "minimize"
+    eligible = window["workspace"]["id"] > 0 if minimizing else native_parked(window)
+    if not eligible or width <= 0 or height <= 0:
+        return window_action(action, address)
+    marker = "omarchy-minimized-from-" + str(origin(window) or window["workspace"]["id"])
+    verb = "minimize" if minimizing else "restore"
+    if minimizing:
+        tag(window, "+" + marker)
+    try:
+        dispatch(f'hl.dispatch(hl.plugin.grassfield.config("minimizeEffect", "shrink"))')
+        dispatch(f'hl.dispatch(hl.plugin.grassfield.{verb}("{address}", {x}, {y}, {width}, {height}))')
+    except (RuntimeError, subprocess.CalledProcessError):
+        pass
+    current = next((w for w in query("clients") if w["address"] == address), None)
+    if not current:
+        return
+    in_minimized_workspace = current["workspace"]["name"] == "special:minimized"
+    if not in_minimized_workspace:
+        tag(current, "-" + marker)
+    if in_minimized_workspace != minimizing:
+        window_action(action, address)
+
+
 def snapshot():
     clients = []
     for w in query("clients"):
         stored = parked(w) or native_parked(w)
         client = {k: w[k] for k in ("address", "initialClass", "class", "mapped", "hidden", "fullscreen", "title", "at", "size", "monitor")}
-        client.update(workspace={"id": w["workspace"]["id"]}, parked=stored,
+        client.update(workspace={"id": w["workspace"]["id"], "name": w["workspace"]["name"]}, parked=stored,
                       origin=origin(w) if stored else w["workspace"]["id"])
         clients.append(client)
     monitors = [{k: m[k] for k in ("id", "name", "x", "y", "activeWorkspace", "specialWorkspace")} for m in query("monitors")]
-    return dict(plugins=discover(), visuals=system_visuals(), clients=clients, monitors=monitors, active=query("activewindow").get("address"), cfg=settings())
+    workspaces = [{"id": w["id"], "name": w["name"]} for w in query("workspaces")
+                  if not w["name"].startswith("special:")]
+    return dict(plugins=discover(), visuals=system_visuals(), clients=clients, monitors=monitors,
+                workspaces=workspaces, active=query("activewindow").get("address"), cfg=settings())
 
 
 def watch():
@@ -395,6 +429,14 @@ def main(action, *args):
         for attempt in range(30):
             try:
                 query("monitors")
+                # The transition overlay draws its own motion: Hyprland's layer fade would play on top of it.
+                try:
+                    run("hyprctl", "eval", 'hl.layer_rule({ match = { namespace = "orla-window-transition" }, no_anim = true, animation = "none" })')
+                    # Glass blur for the dock, panels, menus and popups. A layer rule, not the app's blur region,
+                    # because Hyprland misplaces that region on rotated monitors.
+                    run("hyprctl", "eval", 'hl.layer_rule({ match = { namespace = "^orla-(dock|menu|widget-panel|project-panel)$" }, blur = true, blur_popups = true, ignore_alpha = 0.01 })')
+                except subprocess.CalledProcessError:
+                    pass
                 main("native-off")
                 break
             except (subprocess.CalledProcessError, ValueError):
@@ -436,7 +478,9 @@ def main(action, *args):
                 index = addresses.index(active) if active in addresses else -1
                 action = "minimize" if len(addresses) == 1 and index == 0 else "focus"
                 window_action(action, addresses[(index + 1) % len(addresses)])
-    elif action in ("focus", "minimize", "force"):
+    elif action == "grassfield-window":
+        grassfield_window(args[0], args[1], args[2:])
+    elif action in ("focus", "overview-focus", "minimize", "force"):
         window_action(action, args[0])
     elif action == "recover":
         for w in query("clients"):

@@ -9,13 +9,17 @@ PanelWindow {
 
     required property var windows
     required property int workspace
+    required property var workspaces
     required property string activeAddress
     required property color surface
     required property color ink
     required property color accent
     signal selected(string address)
     signal dismissed
+    signal workspaceRequested(int id)
 
+    readonly property int workspaceIndex: workspaces.findIndex(item => item.id === workspace)
+    readonly property string workspaceName: workspaces[workspaceIndex]?.name || String(workspace)
     readonly property color muted: Qt.alpha(ink, 0.68)
     readonly property color line: Qt.alpha(ink, 0.13)
     readonly property color tileSurface: Qt.tint(surface, Qt.alpha(ink, 0.047))
@@ -38,6 +42,23 @@ PanelWindow {
         if (window)
             selected(window.address);
     }
+
+    function stepWorkspace(delta) {
+        const next = workspaces[workspaceIndex + delta];
+        if (next)
+            workspaceRequested(next.id);
+    }
+
+    function resetSelection() {
+        grid.forceLayout();
+        const index = windows.findIndex(window => window.address === activeAddress);
+        grid.currentIndex = windows.length ? Math.max(0, index) : -1;
+        grid.positionViewAtBeginning();
+        if (grid.currentIndex >= 0)
+            grid.positionViewAtIndex(grid.currentIndex, GridView.Contain);
+    }
+
+    onWorkspaceChanged: Qt.callLater(resetSelection)
 
     component Caption: Label {
         color: overview.ink
@@ -76,18 +97,17 @@ PanelWindow {
         anchors.margins: 18
         focus: true
         Component.onCompleted: {
-            const index = overview.windows.findIndex(w => w.address === overview.activeAddress);
-            grid.currentIndex = index < 0 ? 0 : index;
+            overview.resetSelection();
             forceActiveFocus();
         }
         Keys.priority: Keys.BeforeItem
         Keys.onEscapePressed: overview.dismissed()
         Keys.onReturnPressed: overview.choose(grid.currentIndex)
         Keys.onEnterPressed: overview.choose(grid.currentIndex)
-        Keys.onLeftPressed: grid.moveCurrentIndexLeft()
-        Keys.onRightPressed: grid.moveCurrentIndexRight()
-        Keys.onUpPressed: grid.moveCurrentIndexUp()
-        Keys.onDownPressed: grid.moveCurrentIndexDown()
+        Keys.onLeftPressed: if (grid.currentIndex > 0) grid.currentIndex--
+        Keys.onRightPressed: if (grid.currentIndex < grid.count - 1) grid.currentIndex++
+        Keys.onUpPressed: overview.stepWorkspace(-1)
+        Keys.onDownPressed: overview.stepWorkspace(1)
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
                 grid.currentIndex = event.key === Qt.Key_Home ? 0 : grid.count - 1;
@@ -104,7 +124,7 @@ PanelWindow {
                 ColumnLayout {
                     spacing: 3
                     Caption {
-                        text: "Workspace " + overview.workspace
+                        text: "Workspace " + overview.workspaceName
                         font.pixelSize: 24
                         font.weight: Font.DemiBold
                     }
@@ -119,6 +139,7 @@ PanelWindow {
                 }
                 ToolButton {
                     id: closeButton
+                    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                     implicitWidth: 32
                     implicitHeight: 32
                     Accessible.name: "Close window overview"
@@ -160,6 +181,7 @@ PanelWindow {
                 }
                 delegate: ToolButton {
                     id: card
+                    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                     required property int index
                     required property var modelData
                     readonly property var app: DesktopEntries.heuristicLookup(modelData.initialClass || modelData.class)
@@ -245,11 +267,21 @@ PanelWindow {
                 spacing: 6
                 KeyCap {
                     visible: grid.count > 0
-                    text: "← ↑ ↓ →"
+                    text: "← →"
                 }
                 Caption {
                     visible: grid.count > 0
-                    text: "Navigate"
+                    text: "Windows"
+                    color: overview.muted
+                    font.pixelSize: 11
+                }
+                KeyCap {
+                    visible: overview.workspaces.length > 1
+                    text: "↑ ↓"
+                }
+                Caption {
+                    visible: overview.workspaces.length > 1
+                    text: "Workspaces"
                     color: overview.muted
                     font.pixelSize: 11
                 }

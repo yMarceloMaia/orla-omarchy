@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "orla.clock",
+  "name": "Clock & Calendar",
+  "widget": "Widget.qml",
+  "setting": "plugin.orla.clock.enabled",
+  "defaultEnabled": false,
+  "order": 5
+}

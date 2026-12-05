@@ -1,0 +1,10 @@
+{
+  "apiVersion": 1,
+  "id": "orla.reminders",
+  "name": "Reminders",
+  "widget": "Widget.qml",
+  "service": "Service.qml",
+  "setting": "plugin.orla.reminders.enabled",
+  "defaultEnabled": false,
+  "order": 4
+}

@@ -1,12 +1,16 @@
 import QtQuick
 
 GithubTile {
+    raisedFill: host.cfg.tileFill === "raised"
     required property var host
     edge: host.edge
     ink: host.ink
     vertical: host.vertical
     leftEdge: host.leftEdge
     surface: host.background
+    panelRadius: host.panelRadius ?? 12
+    glass: !!host.glass
+    glassOpacity: host.glassOpacity ?? 0.5
     readonly property bool manualCompact: host.cfg.githubCompact === true
     readonly property int dockExtraWidth: manualCompact ? 0 : 105
     compact: manualCompact || host.compact === true

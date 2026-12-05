@@ -52,6 +52,7 @@ Popup {
 
     component StackButton: ToolButton {
         id: button
+        HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
         hoverEnabled: true
         leftPadding: 8
         rightPadding: 8
@@ -147,6 +148,7 @@ Popup {
             ScrollBar.vertical: ScrollBar {}
             delegate: ItemDelegate {
                 id: entry
+                HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                 required property string fileName
                 required property url fileUrl
                 required property bool fileIsDir

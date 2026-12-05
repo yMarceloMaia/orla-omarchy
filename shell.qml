@@ -6,6 +6,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import "DockFit.js" as DockFit
+import "components"
 
 ShellRoot {
     id: root
@@ -20,7 +21,8 @@ ShellRoot {
                 folders: []
             },
             clients: [],
-            monitors: []
+            monitors: [],
+            workspaces: []
         })
     ListModel { id: plugins; dynamicRoles: true }
     property string catalogSignature: ""
@@ -107,7 +109,11 @@ ShellRoot {
     property var cfg: state.cfg
     readonly property string dockLayout: cfg.dockLayout || (cfg.islands ? "islands" : "bar")
     readonly property bool islands: dockLayout === "islands"
+    readonly property bool fillEdge: cfg.fillEdge === true && !islands
     readonly property bool shelfLayout: dockLayout === "shelf"
+    readonly property bool dockDepth: !islands && cfg.dockDepth === true
+    readonly property int dockExtraThickness: Number.isFinite(cfg.dockExtraThickness)
+        ? Math.max(0, Math.min(40, Math.round(cfg.dockExtraThickness))) : 0
     readonly property bool neon: !islands && cfg.dockFinish === "neon"
     readonly property bool paper: !islands && cfg.dockFinish === "paper"
     readonly property bool glassFinish: !islands && cfg.dockFinish === "glass"
@@ -122,9 +128,17 @@ ShellRoot {
     readonly property color surface: Qt.alpha(background, cfg.glass ? 0.96 : 1)
     readonly property color focusAccent: root.state.visuals?.accent || (light ? "#35589d" : "#96baff")
     readonly property color outline: light ? "#809598a3" : "#70778090"
+    readonly property real defaultDockRounding: shelfLayout ? 0 : paper ? 10 : 21
+    readonly property real dockRounding: Number.isFinite(cfg.dockRounding)
+        ? Math.max(0, Math.min(36, cfg.dockRounding)) : defaultDockRounding
+    readonly property real previewDockRounding: settingsLoader.item?.visible ? settingsLoader.item.roundingPreview : dockRounding
     readonly property real glassTransparency: Number.isFinite(cfg.glassTransparency) ? Math.max(0, Math.min(100, cfg.glassTransparency)) : 60
     readonly property real previewGlassTransparency: settingsLoader.item?.visible ? settingsLoader.item.glassPreviewTransparency : glassTransparency
     readonly property real glassOpacity: 1 - previewGlassTransparency / 100
+    // Hyprland skips blur behind nearly invisible pixels, so the glass fill keeps a faint floor even at 100%.
+    readonly property real glassFill: Math.max(0.05, glassOpacity)
+    // Panels and menus follow Orla's glass, and only where Hyprland blurs (Omarchy's Windows glass turns blur on).
+    readonly property bool panelGlass: (glassFinish || !!cfg.glass) && !!state.visuals?.blur
     readonly property color glassTop: Qt.tint(background, Qt.alpha(ink, 0.09))
     readonly property color glassBottom: background
     readonly property color glassFace: Qt.darker(background, 1.22)
@@ -171,7 +185,8 @@ ShellRoot {
                     const old = previous.find(w => w.address === window.address);
                     if (old && !old.parked && window.parked) {
                         root.lastPlacement[window.address] = old;
-                        if (root.motion) root.windowMinimized(old);
+                        if (root.motion && !(root.cfg.grassfieldTransitions && window.workspace.name === "special:minimized"))
+                            root.windowMinimized(old);
                     }
                 }
             }
@@ -194,6 +209,8 @@ ShellRoot {
                 id: transition
                 screen: panel.screen
                 accent: root.focusAccent
+                verticalDock: root.cfg.position !== "bottom"
+                armed: root.motion && !panel.fullscreen
                 onRestoreReady: address => root.cmd("focus", address)
             }
             Connections {
@@ -212,13 +229,31 @@ ShellRoot {
                         if (transition.pendingAddress === address) return;
                         const saved = root.lastPlacement[address];
                         const geometry = saved || Object.assign({}, parked, { workspace: {id: parked.origin}, monitor: panel.monitor?.id });
-                        if (animateWindow(geometry, true)) return;
-                        break;
+                        try {
+                            if (animateWindow(geometry, true, parked.workspace.name === "special:minimized")) return;
+                        } catch (error) {
+                            console.warn("Orla window transition:", error);
+                        }
+                        root.cmd("focus", address);
+                        return;
+                    }
+                }
+                const minimizing = action === "minimize" || (action === "cycle" && addresses.length === 1 && addresses[0] === root.state.active);
+                if (root.motion && minimizing && addresses.length) {
+                    const client = root.state.clients.find(w => w.address === addresses[0] && !w.parked);
+                    const mon = panel.monitor;
+                    if (client?.at && client?.size && mon && client.monitor === mon.id &&
+                        client.workspace.id === mon.activeWorkspace.id && !panel.fullscreen) {
+                        if (root.cfg.grassfieldTransitions && animateWindow(client, false, true)) return;
+                        const geometry = Qt.rect(client.at[0] - mon.x, client.at[1] - mon.y,
+                                                client.size[0], client.size[1]);
+                        transition.prepare(client.address, () => root.cmd("minimize", client.address), geometry);
+                        return;
                     }
                 }
                 root.cmd(action, ...addresses);
             }
-            function animateWindow(client, restored) {
+            function animateWindow(client, restored, useGrassfield = false) {
                 const mon = panel.monitor;
                 if (!mon || panel.fullscreen || client.monitor !== mon.id ||
                     client.workspace.id !== mon.activeWorkspace.id || !client.size || !client.at) return;
@@ -230,6 +265,12 @@ ShellRoot {
                                           : (panel.screen.width - panel.width) / 2 + center.x;
                 const cy = panel.vertical ? (panel.screen.height - panel.height) / 2 + center.y : panel.screen.height - panel.extent / 2;
                 const edge = panel.iconSize;
+                if (useGrassfield && root.cfg.grassfieldTransitions) {
+                    root.cmd("grassfield-window", restored ? "focus" : "minimize", client.address,
+                             String(Math.round(mon.x + cx - edge / 2)), String(Math.round(mon.y + cy - edge / 2)),
+                             String(edge), String(edge));
+                    return true;
+                }
                 transition.play(Qt.rect(client.at[0] - mon.x, client.at[1] - mon.y, client.size[0], client.size[1]),
                                 Qt.rect(cx - edge / 2, cy - edge / 2, edge, edge),
                                 Quickshell.iconPath(tile.app?.icon || "application-x-executable", true), restored, client.address);
@@ -592,6 +633,7 @@ ShellRoot {
                                         font.pixelSize: 12
                                         font.weight: card.focused ? Font.DemiBold : Font.Medium
                                         verticalAlignment: Text.AlignVCenter
+                                        HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                                         TapHandler {
                                             onTapped: {
                                                 panel.requestWindow("focus", card.modelData.address);
@@ -601,6 +643,7 @@ ShellRoot {
                                     }
                                     ToolButton {
                                         id: windowAction
+                                        HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                                         text: card.modelData.parked ? "Restore" : "Minimize"
                                         Accessible.name: text + " " + (card.modelData.title || label.text)
                                         padding: 4
@@ -626,6 +669,7 @@ ShellRoot {
                                     height: hint.thumbnailHeight
                                     radius: 6
                                     client: card.modelData
+                                    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                                     TapHandler {
                                         onTapped: {
                                             panel.requestWindow("focus", card.modelData.address);
@@ -638,10 +682,11 @@ ShellRoot {
                     }
                 }
             }
-            anchors.bottom: !vertical
-            anchors.left: root.cfg.position === "left"
-            anchors.right: root.cfg.position === "right"
-            property int extent: panel.iconSize + 22
+            anchors.bottom: !vertical || root.fillEdge
+            anchors.top: vertical && root.fillEdge
+            anchors.left: vertical ? root.cfg.position === "left" : root.fillEdge
+            anchors.right: vertical ? root.cfg.position === "right" : root.fillEdge
+            readonly property int extent: panel.iconSize + 22 + root.dockExtraThickness
             readonly property int lengthPadding: root.shelfLayout ? 44 : 28
             property real reveal: shown ? 1 : 0
             Behavior on reveal {
@@ -652,22 +697,15 @@ ShellRoot {
                 }
             }
             readonly property bool expanded: shown || reveal > 0
-            implicitWidth: vertical ? (expanded ? extent : 3) : Math.min(screen.width, tiles.implicitWidth + lengthPadding)
-            implicitHeight: vertical ? Math.min(screen.height, tiles.implicitHeight + lengthPadding) : (expanded ? extent : 3)
+            implicitWidth: vertical ? (expanded ? extent : 3) : root.fillEdge ? screen.width : Math.min(screen.width, tiles.implicitWidth + lengthPadding)
+            implicitHeight: !vertical ? (expanded ? extent : 3) : root.fillEdge ? screen.height : Math.min(screen.height, tiles.implicitHeight + lengthPadding)
             exclusiveZone: root.cfg.auto ? 0 : extent
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             color: "transparent"
             WlrLayershell.namespace: "orla-dock"
-            // A hot reload can reuse the Wayland surface and its previous blur region.
-            BackgroundEffect.blurRegion: panel.reveal > 0 && !root.islands && !root.shelfLayout && !root.glassFinish &&
-                !root.paper && !root.neon && root.cfg.glass && root.state.visuals?.blur ? shelfRegion : noBlurRegion
-            Region { id: noBlurRegion }
-            Region {
-                id: shelfRegion
-                item: shelf
-                radius: shelf.radius
-            }
+            // Glass blur comes from Hyprland's layer rule for orla-* surfaces (see `orla run-shell`): it blurs wherever
+            // the dock draws, which also holds on rotated monitors, where an app-requested blur region lands misplaced.
             HoverHandler {
                 id: hover
                 onHoveredChanged: if (!hovered) {
@@ -691,7 +729,11 @@ ShellRoot {
                 id: shelf
                 anchors.fill: parent
                 anchors.margins: 3
-                readonly property real radius: root.paper ? 10 : 21
+                anchors.leftMargin: root.fillEdge && !panel.vertical ? 0 : anchors.margins
+                anchors.rightMargin: anchors.leftMargin
+                anchors.topMargin: root.fillEdge && panel.vertical ? 0 : anchors.margins
+                anchors.bottomMargin: anchors.topMargin
+                readonly property real radius: Math.min(root.previewDockRounding, width / 2, height / 2)
                 visible: panel.reveal > 0
                 opacity: panel.reveal
                 transform: Translate {
@@ -705,7 +747,7 @@ ShellRoot {
                         required property real modelData
                         anchors.fill: shelf
                         anchors.margins: index * 2 - 2
-                        radius: shelf.radius - anchors.margins
+                        radius: shelf.radius > 0 ? Math.max(0, shelf.radius - anchors.margins) : 0
                         color: "transparent"
                         border.width: 2
                         border.color: Qt.alpha(root.dockAccent, modelData)
@@ -715,11 +757,11 @@ ShellRoot {
                     visible: !root.islands && !root.shelfLayout
                     anchors.fill: parent
                     anchors.margins: root.neon ? 3 : 0
-                    opacity: root.glassFinish ? root.glassOpacity : 1
-                    radius: shelf.radius - anchors.margins
+                    radius: shelf.radius > 0 ? Math.max(0, shelf.radius - anchors.margins) : 0
                     color: root.dockBase
                     gradient: root.paper ? null : root.neon ? neonGradient : shelfGradient
                     border.color: root.neon ? Qt.tint(root.dockAccent, Qt.alpha("white", 0.36)) :
+                        root.dockDepth ? Qt.alpha(root.ink, 0.16) :
                         root.paper ? Qt.alpha(root.ink, 0.20) : root.glassFinish ? root.glassOutline : root.outline
                     Gradient {
                         id: neonGradient
@@ -733,20 +775,27 @@ ShellRoot {
                         orientation: root.glassFinish && panel.vertical ? Gradient.Horizontal : Gradient.Vertical
                         GradientStop {
                             position: 0
-                            color: root.glassFinish ? root.glassTop : Qt.alpha(Qt.tint(root.background, Qt.alpha(root.ink, 0.09)), root.cfg.glass ? 0.84 : 1)
+                            color: root.glassFinish ? Qt.alpha(root.glassTop, root.glassFill) : Qt.alpha(Qt.tint(root.background, Qt.alpha(root.ink, 0.09)), root.cfg.glass ? 0.84 : 1)
                         }
                         GradientStop {
                             position: 1
-                            color: root.glassFinish ? root.glassBottom : Qt.alpha(root.background, root.cfg.glass ? 0.78 : 1)
+                            color: root.glassFinish ? Qt.alpha(root.glassBottom, root.glassFill) : Qt.alpha(root.background, root.cfg.glass ? 0.78 : 1)
                         }
                     }
                     Rectangle {
-                        visible: !root.paper && !root.neon
+                        visible: !root.paper && !root.neon && !root.dockDepth
                         anchors.fill: parent
                         anchors.margins: 1
-                        radius: parent.radius - 1
+                        radius: Math.max(0, parent.radius - 1)
                         color: "transparent"
-                        border.color: "#25ffffff"
+                        border.color: root.glassFinish ? "#30ffffff" : "#25ffffff"
+                    }
+                    DockSide {
+                        visible: root.dockDepth
+                        vertical: panel.vertical
+                        leftEdge: root.cfg.position === "left"
+                        radius: parent.radius
+                        color: Qt.darker(root.dockBase, 1.45)
                     }
                 }
                 Loader {
@@ -755,15 +804,16 @@ ShellRoot {
                     sourceComponent: DockShelf {
                         vertical: panel.vertical
                         leftEdge: root.cfg.position === "left"
-                        depth: 21
+                        depth: 21 + root.dockExtraThickness
+                        raisedEdge: root.dockDepth
+                        rounding: root.previewDockRounding
                         neon: root.neon
-                        rearColor: root.glassFinish ? root.glassTop : Qt.tint(root.dockBase,
+                        rearColor: root.glassFinish ? Qt.alpha(root.glassTop, root.glassFill) : Qt.tint(root.dockBase,
                             Qt.alpha(root.neon ? root.dockAccent : root.dockInk, root.paper ? 0.015 : root.neon ? 0.22 : 0.13))
-                        frontColor: root.glassFinish ? root.glassBottom : root.dockBase
-                        faceColor: root.glassFinish ? root.glassFace : Qt.darker(root.dockBase, 1.22)
+                        frontColor: root.glassFinish ? Qt.alpha(root.glassBottom, root.glassFill) : root.dockBase
+                        faceColor: root.glassFinish ? Qt.alpha(root.glassFace, root.glassFill) : Qt.darker(root.dockBase, 1.22)
                         edgeColor: root.glassFinish ? root.glassOutline :
                             root.neon ? root.dockAccent : Qt.alpha(root.dockInk, root.paper ? 0.22 : 0.44)
-                        opacity: root.glassFinish ? root.glassOpacity : 1
                     }
                 }
                 Grid {
@@ -775,6 +825,7 @@ ShellRoot {
                     spacing: panel.fit.spacing
                     ToolButton {
                         id: appsButton
+                        HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                         width: panel.iconSize
                         height: width
                         padding: 0
@@ -791,6 +842,11 @@ ShellRoot {
                             border.color: appsButton.visualFocus ? root.dockAccent : Qt.alpha(root.dockInk, 0.14)
                         }
                         contentItem: Item {
+                            TileRelief {
+                                anchors.fill: parent
+                                visible: root.cfg.tileFill === "raised"
+                                lightMode: root.light
+                            }
                             Grid {
                                 anchors.centerIn: parent
                                 columns: 3
@@ -840,6 +896,8 @@ ShellRoot {
                             z: panel.dragging === modelData ? 2 : hovered ? 1 : 0
                             padding: 0
                             contentItem: DockGlyph {
+                                raised: root.cfg.tileFill === "raised"
+                                lightMode: root.light
                                 transform: Translate {
                                     x: panel.vertical ? 0 : tile.shift
                                     y: panel.vertical ? tile.shift : 0
@@ -915,7 +973,7 @@ ShellRoot {
                                 preventStealing: true
                                 property real start: 0
                                 property bool moved: false
-                                cursorShape: panel.dragging === tile.modelData ? Qt.ClosedHandCursor : Qt.ArrowCursor
+                                cursorShape: panel.dragging === tile.modelData ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                                 onPressed: mouse => {
                                     start = panel.vertical ? mouse.y : mouse.x;
                                     moved = false;
@@ -1011,12 +1069,15 @@ ShellRoot {
                     Repeater {
                         model: panel.displayedItems.recent
                         ToolButton {
+                            HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                             required property var modelData
                             width: panel.iconSize
                             height: width
                             background: Item {}
                             Accessible.name: modelData.name + " · recent"
                             contentItem: DockGlyph {
+                                raised: root.cfg.tileFill === "raised"
+                                lightMode: root.light
                                 button: parent
                                 source: Quickshell.iconPath(parent.modelData.icon, true)
                                 edge: root.cfg.position
@@ -1040,12 +1101,15 @@ ShellRoot {
                     Repeater {
                         model: panel.displayedItems.folders
                         ToolButton {
+                            HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                             required property string modelData
                             width: panel.iconSize
                             height: width
                             background: Item {}
                             Accessible.name: modelData
                             contentItem: DockGlyph {
+                                raised: root.cfg.tileFill === "raised"
+                                lightMode: root.light
                                 button: parent
                                 source: Quickshell.iconPath("folder", true)
                                 edge: root.cfg.position
@@ -1063,6 +1127,7 @@ ShellRoot {
                     Repeater {
                         model: panel.displayedItems.minimized
                         ToolButton {
+                            HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                             required property var modelData
                             width: panel.iconSize
                             height: width
@@ -1150,6 +1215,9 @@ ShellRoot {
                             readonly property color surface: root.surface
                             readonly property color accent: root.focusAccent
                             readonly property color ink: root.ink
+                            readonly property real panelRadius: root.previewDockRounding
+                            readonly property bool glass: root.panelGlass
+                            readonly property real glassOpacity: root.glassOpacity
                             readonly property int edge: panel.iconSize
                             readonly property int preferredEdge: panel.preferredIconSize
                             readonly property int extent: panel.extent
@@ -1177,6 +1245,7 @@ ShellRoot {
                     }
                     ToolButton {
                         id: overflowButton
+                        HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                         visible: panel.overflowItems.length > 0
                         width: panel.iconSize
                         height: width
@@ -1207,6 +1276,7 @@ ShellRoot {
                     }
                     ToolButton {
                         id: optionsButton
+                        HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                         background: Rectangle {
                             radius: 10
                             opacity: root.glassFinish ? 1 - root.glassOpacity : 0
@@ -1217,6 +1287,8 @@ ShellRoot {
                         z: hovered ? 1 : 0
                         padding: 0
                         contentItem: DockGlyph {
+                                raised: root.cfg.tileFill === "raised"
+                                lightMode: root.light
                             button: optionsButton
                             source: Quickshell.iconPath("preferences-system", true)
                             edge: root.cfg.position
@@ -1271,10 +1343,12 @@ ShellRoot {
                                   : menuHost.height - panel.height - height
                 padding: 8
                 onClosed: menuHost.visible = false
-                background: Rectangle {
+                GlassSurface {
                     radius: 14
-                    color: root.background
-                    border.color: root.outline
+                    ink: root.ink
+                    background: root.background
+                    glass: root.panelGlass
+                    glassOpacity: root.glassOpacity
                 }
                 Instantiator {
                     model: panel.overflowItems
@@ -1338,10 +1412,12 @@ ShellRoot {
                         }
                     }
                 }
-                background: Rectangle {
+                GlassSurface {
                     radius: 14
-                    color: root.background
-                    border.color: root.outline
+                    ink: root.ink
+                    background: root.background
+                    glass: root.panelGlass
+                    glassOpacity: root.glassOpacity
                 }
                 popupType: Popup.Item
                 Item {
@@ -1396,7 +1472,7 @@ ShellRoot {
                     title: "Recent documents"
                     padding: 7
                     width: Math.min(292, panel.screen.width - 12)
-                    background: Rectangle { radius: 12; color: root.background; border.color: root.outline }
+                    background: GlassSurface { radius: 12; ink: root.ink; background: root.background; glass: root.panelGlass; glassOpacity: root.glassOpacity }
                     enabled: panel.documents.length > 0
                     Instantiator {
                         model: panel.documents
@@ -1467,6 +1543,7 @@ ShellRoot {
                             }
                             Button {
                                 id: windowAction
+                                HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                                 text: windowRow.modelData.parked ? "Restore" : "Minimize"
                                 Accessible.name: text + " " + windowRow.text
                                 padding: 6
@@ -1540,7 +1617,7 @@ ShellRoot {
     IpcHandler {
         target: "overview"
         function toggle(monitor: string, workspace: int): void {
-            if (root.overviewMonitor === monitor && root.overviewWorkspace === workspace) {
+            if (root.overviewMonitor === monitor) {
                 root.overviewMonitor = "";
                 return;
             }
@@ -1556,8 +1633,19 @@ ShellRoot {
         sourceComponent: WindowOverview {
             screen: output
             workspace: root.overviewWorkspace
+            workspaces: {
+                const byId = new Map((root.state.workspaces || []).map(item => [item.id, item]));
+                for (const client of root.state.clients) {
+                    if (client.origin > 0 && !byId.has(client.origin))
+                        byId.set(client.origin, {id: client.origin, name: String(client.origin)});
+                }
+                if (!byId.has(workspace))
+                    byId.set(workspace, {id: workspace, name: String(workspace)});
+                return Array.from(byId.values()).sort((a, b) => a.id - b.id);
+            }
             windows: root.state.clients.filter(window => window.origin === workspace && (window.parked || (window.mapped && !window.hidden)))
                 .sort((a, b) => Number(a.parked) - Number(b.parked) || a.address.localeCompare(b.address))
+            onWorkspaceRequested: id => root.overviewWorkspace = id
             activeAddress: root.state.active || ""
             surface: root.background
             ink: root.ink
@@ -1565,8 +1653,13 @@ ShellRoot {
             onDismissed: root.overviewMonitor = ""
             onSelected: address => {
                 const monitor = root.overviewMonitor;
+                const current = root.state.monitors.find(item => item.name === monitor)?.activeWorkspace.id;
+                const target = workspace;
                 root.overviewMonitor = "";
-                root.overviewSelected(monitor, address);
+                if (target === current)
+                    root.overviewSelected(monitor, address);
+                else
+                    root.cmd("overview-focus", address);
             }
         }
     }
@@ -1584,7 +1677,7 @@ ShellRoot {
         id: settingsLoader
         active: false
         sourceComponent: Component {
-            DockSettings {
+            SettingsWindow {
                 catalog: plugins
                 visible: true
                 cfg: root.cfg
@@ -1597,6 +1690,8 @@ ShellRoot {
                 glassOutline: root.glassOutline
                 glassOpacity: root.glassOpacity
                 glassTransparency: root.glassTransparency
+                dockRounding: root.dockRounding
+                dockExtraThickness: root.dockExtraThickness
                 color: root.background
                 onEdited: (key, value) => root.set(key, value)
                 onRequested: action => root.cmd(action)

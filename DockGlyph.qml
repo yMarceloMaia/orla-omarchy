@@ -26,6 +26,14 @@ Item {
     required property url source
     required property bool zoomEnabled
     readonly property real baseSize: Math.round(button.width * 0.82)
+    property bool raised: false
+    property bool lightMode: false
+    TileRelief {
+        anchors.fill: parent
+        anchors.margins: 2
+        visible: glyph.raised
+        lightMode: glyph.lightMode
+    }
     Image {
         anchors.centerIn: parent
         width: parent.baseSize

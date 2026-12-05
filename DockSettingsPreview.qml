@@ -1,0 +1,171 @@
+import QtQuick
+import Quickshell
+
+Rectangle {
+    id: preview
+
+    required property string dockLayout
+    required property bool raised
+    required property string finish
+    required property string position
+    required property bool fillEdge
+    required property int iconSize
+    required property int extraThickness
+    required property bool dockDepth
+    required property real rounding
+    required property bool indicators
+    required property bool lightMode
+    required property color accent
+    required property color surface
+    required property color ink
+    required property bool classicTranslucent
+    required property color glassTop
+    required property color glassBottom
+    required property color glassFace
+    required property color glassOutline
+    required property real glassOpacity
+
+    readonly property bool vertical: position !== "bottom"
+    readonly property bool leftEdge: position === "left"
+    readonly property bool bar: dockLayout === "bar"
+    readonly property bool glass: finish === "glass"
+    readonly property bool paper: finish === "paper"
+    readonly property bool neon: finish === "neon"
+    readonly property color base: paper ? (lightMode ? "#f1efe9" : "#34343a") : neon ? "#181b27" : surface
+    readonly property color edgeColor: glass ? glassOutline : neon ? Qt.lighter(accent, 1.35) : Qt.alpha(ink, paper ? 0.24 : 0.32)
+    readonly property color rear: glass ? glassTop : paper ? base : Qt.tint(base, Qt.alpha(neon ? edgeColor : ink, 0.12))
+    readonly property color front: glass ? glassBottom : paper ? base : Qt.tint(base, Qt.alpha("black", 0.11))
+    readonly property real fillOpacity: glass ? glassOpacity : finish === "classic" && classicTranslucent ? 0.83 : 1
+    readonly property int iconEdge: Math.max(12, Math.round(iconSize * (vertical ? 0.37 : 0.68)))
+    readonly property int extraEdge: Math.round(extraThickness * (vertical ? 0.37 : 0.68))
+
+    Accessible.name: "Live dock preview"
+    radius: 12
+    clip: true
+    gradient: Gradient {
+        orientation: Gradient.Horizontal
+        GradientStop { position: 0; color: preview.lightMode ? "#becfdb" : "#222f3e" }
+        GradientStop { position: 1; color: Qt.tint(preview.lightMode ? "#b7bdcb" : "#292d42", Qt.alpha(preview.accent, 0.13)) }
+    }
+
+    // Offset the bands behind the dock so changes in transparency stay visible.
+    Rectangle {
+        width: parent.width * 1.25
+        height: parent.height * 0.74
+        x: -parent.width * 0.12
+        y: parent.height * 0.36
+        rotation: -12
+        radius: 40
+        color: Qt.alpha(preview.lightMode ? "#f2f6fc" : "#92c2d0", preview.lightMode ? 0.34 : 0.13)
+    }
+    Rectangle {
+        width: parent.width * 1.12
+        height: parent.height * 0.65
+        x: parent.width * 0.16
+        y: parent.height * 0.46
+        rotation: -15
+        radius: 40
+        color: Qt.alpha(preview.lightMode ? "#566a96" : "#0d1629", preview.lightMode ? 0.16 : 0.28)
+    }
+
+    Text {
+        anchors.top: parent.top
+        anchors.topMargin: 13
+        anchors.horizontalCenter: parent.horizontalCenter
+        text: "Live preview"
+        font.pixelSize: 11
+        font.weight: Font.Medium
+        color: preview.lightMode ? "#354052" : "#d8e1ef"
+    }
+
+    Item {
+        id: dock
+        readonly property int longEdge: preview.fillEdge
+            ? (preview.vertical ? preview.height : preview.width) - 24
+            : icons.implicitWidth + 16
+        readonly property int shortEdge: preview.iconEdge + 19 + preview.extraEdge
+        width: preview.vertical ? shortEdge : longEdge
+        height: preview.vertical ? longEdge : shortEdge
+        x: !preview.vertical ? (preview.width - width) / 2 : preview.leftEdge ? 12 : preview.width - width - 12
+        y: preview.vertical ? (preview.height - height) / 2 : preview.height - height - 12
+
+        Rectangle {
+            anchors.fill: parent
+            visible: preview.bar
+            radius: Math.min(preview.rounding * (dock.shortEdge - preview.extraEdge) / (preview.iconSize + 16), width / 2, height / 2)
+            opacity: preview.fillOpacity
+            border.color: preview.dockDepth && !preview.neon ? Qt.alpha(preview.ink, 0.16) : preview.edgeColor
+            gradient: Gradient {
+                orientation: preview.vertical ? Gradient.Horizontal : Gradient.Vertical
+                GradientStop { position: 0; color: preview.rear }
+                GradientStop { position: 1; color: preview.front }
+            }
+            DockSide {
+                visible: preview.dockDepth
+                vertical: preview.vertical
+                leftEdge: preview.leftEdge
+                radius: parent.radius
+                color: Qt.darker(preview.base, 1.45)
+            }
+        }
+
+        Loader {
+            anchors.fill: parent
+            active: preview.visible && preview.dockLayout === "shelf"
+            sourceComponent: DockShelf {
+                vertical: preview.vertical
+                leftEdge: preview.leftEdge
+                depth: (preview.vertical ? 10 : 15) + preview.extraEdge
+                raisedEdge: preview.dockDepth
+                rounding: preview.rounding
+                neon: preview.neon
+                opacity: preview.fillOpacity
+                rearColor: preview.rear
+                frontColor: preview.front
+                faceColor: preview.glass ? preview.glassFace : Qt.darker(preview.base, 1.28)
+                edgeColor: preview.edgeColor
+            }
+        }
+
+        Row {
+            id: icons
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: preview.vertical ? 0 : -2
+            rotation: preview.vertical ? 90 : 0
+            spacing: preview.vertical ? 4 : 7
+            Repeater {
+                model: ["system-file-manager", "utilities-terminal", "folder", "preferences-system"]
+                delegate: Item {
+                    id: icon
+                    required property int index
+                    required property string modelData
+                    width: preview.iconEdge
+                    height: width
+                    rotation: preview.vertical ? -90 : 0
+                    TileRelief {
+                        anchors.fill: parent
+                        visible: preview.raised
+                        lightMode: preview.lightMode
+                    }
+                    Image {
+                        anchors.fill: parent
+                        anchors.margins: preview.raised ? Math.round(icon.width * 0.08) : 0
+                        source: Quickshell.iconPath(icon.modelData, true)
+                        sourceSize: Qt.size(64, 64)
+                        fillMode: Image.PreserveAspectFit
+                    }
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.bottom
+                        anchors.topMargin: 3
+                        visible: preview.indicators && icon.index === 1
+                        width: 8
+                        height: 2
+                        radius: 1
+                        color: preview.neon || !preview.lightMode ? "#f1f4fb" : "#313b4c"
+                    }
+                }
+            }
+        }
+    }
+}

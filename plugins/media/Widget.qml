@@ -1,9 +1,11 @@
 import QtQuick
 import Quickshell
+import Quickshell.Wayland
 
 MediaTile {
     id: widget
 
+    raisedFill: host.cfg.tileFill === "raised"
     required property var host
     readonly property bool keepOpen: playerPanel.visible
 
@@ -16,6 +18,9 @@ MediaTile {
     compact: iconOnly || host.vertical
     accent: host.accent
     shown: host.shown
+    active: playerPanel.visible
+    vertical: host.vertical
+    leftEdge: host.leftEdge
     Accessible.name: "Media Player"
 
     TapHandler {
@@ -25,6 +30,7 @@ MediaTile {
 
     HoverHandler {
         id: iconHover
+        cursorShape: Qt.PointingHandCursor
         enabled: widget.iconOnly
     }
 
@@ -58,10 +64,12 @@ MediaTile {
 
         MediaTile {
             id: playerCard
+            raisedFill: widget.raisedFill
 
             edge: Math.max(50, widget.edge)
             ink: widget.ink
-            surface: widget.host.background
+            surface: widget.host.glass ? Qt.alpha(widget.host.background, Math.min(0.94, Math.max(0.55, (widget.host.glassOpacity ?? 0.5) + 0.22))) : widget.host.background
+            radius: widget.host.panelRadius ?? Math.min(12, edge / 4)
             compact: false
             accent: widget.accent
             shown: playerPanel.visible

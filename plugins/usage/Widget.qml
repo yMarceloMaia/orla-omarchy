@@ -1,6 +1,7 @@
 import QtQuick
 
 UsageTile {
+    raisedFill: host.cfg.tileFill === "raised"
     required property var host
     edge: host.edge
     preferredEdge: host.preferredEdge ?? host.edge
@@ -9,6 +10,9 @@ UsageTile {
     condensed: host.compact === true
     leftEdge: host.leftEdge
     surface: host.background
+    panelRadius: host.panelRadius ?? 14
+    glass: !!host.glass
+    glassOpacity: host.glassOpacity ?? 0.5
     profile: host.cfg.usageCompact === true ? "Claude" : (host.cfg.usageCompact || "all")
     summaryPeriod: host.preference("summaryPeriod", "Weekly")
     onSelectSummaryPeriod: period => host.savePreference("summaryPeriod", period)

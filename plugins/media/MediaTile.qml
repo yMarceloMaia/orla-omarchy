@@ -1,3 +1,4 @@
+import "../../components"
 import QtQuick
 import QtQuick.Controls.Basic
 import Quickshell.Widgets
@@ -6,6 +7,7 @@ import Quickshell.Services.Mpris
 
 Rectangle {
     id: tile
+    property bool raisedFill: false
     required property int edge
     required property bool compact
     property bool iconOnly: false
@@ -13,6 +15,9 @@ Rectangle {
     required property color surface
     required property color accent
     required property bool shown
+    property bool active: false
+    property bool vertical: false
+    property bool leftEdge: false
     readonly property var player: {
         if (!enabled || iconOnly) return null;
         const players = Mpris.players.values;
@@ -24,8 +29,18 @@ Rectangle {
     width: compact ? edge : edge + 203
     height: edge
     radius: Math.min(12, edge / 4)
-    color: surface
-    border.color: Qt.alpha(ink, 0.17)
+    color: active ? Qt.tint(surface, Qt.alpha(accent, 0.17)) : surface
+    border.width: active ? 1.5 : 1
+    border.color: active ? Qt.alpha(accent, 0.9) : Qt.alpha(ink, 0.17)
+
+    ActiveMark {
+        active: tile.active
+        tone: tile.accent
+        vertical: tile.vertical
+        leftEdge: tile.leftEdge
+    }
+
+    WidgetBevel { visible: tile.raisedFill }
 
     ClippingRectangle {
         id: cover
@@ -106,6 +121,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         component ControlButton: ToolButton {
             id: button
+            HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
             required property string description
             required property string glyph
             property bool primary: false

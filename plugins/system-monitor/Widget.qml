@@ -1,10 +1,13 @@
+import "../../components"
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Wayland
 
 ToolButton {
     id: widget
+    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
     required property var host
 
     readonly property var sample: host.service?.sample ?? null
@@ -53,23 +56,6 @@ ToolButton {
         if (!memory.total)
             return "No swap configured";
         return bytes(memory.used) + " of " + bytes(memory.total);
-    }
-
-    component PanelButton: Button {
-        id: button
-        implicitHeight: 34
-        contentItem: Text {
-            text: button.text
-            font.weight: Font.Medium
-            color: widget.host.ink
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-        background: Rectangle {
-            radius: 6
-            color: Qt.alpha(widget.host.ink, button.down ? 0.19 : button.hovered ? 0.13 : 0.04)
-            border.color: button.visualFocus ? widget.host.accent : Qt.alpha(widget.host.ink, 0.15)
-        }
     }
 
     component MeterGlyph: Rectangle {
@@ -163,10 +149,16 @@ ToolButton {
             }
         }
     }
-    background: Rectangle {
-        radius: 10
-        color: Qt.tint(widget.surface, Qt.alpha(widget.host.ink, widget.hovered || widget.keepOpen ? 0.10 : 0.04))
-        border.color: widget.visualFocus || widget.keepOpen ? Qt.alpha(widget.host.accent, 0.8) : Qt.alpha(widget.host.ink, 0.18)
+    background: TileFace {
+        ink: widget.host.ink
+        surface: widget.surface
+        tone: widget.host.accent
+        hovered: widget.hovered
+        active: widget.keepOpen
+        focused: widget.visualFocus
+        raised: widget.host.cfg.tileFill === "raised"
+        vertical: widget.host.vertical
+        leftEdge: widget.host.leftEdge
     }
 
     PopupWindow {
@@ -177,42 +169,31 @@ ToolButton {
         anchor.edges: widget.host.vertical ? (widget.host.leftEdge ? Edges.Right : Edges.Left) : Edges.Top
         anchor.gravity: anchor.edges
         implicitWidth: Math.min(330, widget.host.screenWidth - 16)
-        implicitHeight: readings.implicitHeight + 30
-        Rectangle {
+        implicitHeight: readings.implicitHeight + 36
+        GlassSurface {
+            id: glassFace
             anchors.fill: parent
-            radius: 14
-            color: widget.surface
-            border.color: Qt.alpha(widget.host.ink, 0.2)
+            radius: widget.host.panelRadius ?? 14
+            ink: widget.host.ink
+            background: widget.host.background
+            glass: !!widget.host.glass
+            glassOpacity: widget.host.glassOpacity ?? 0.5
         }
         ColumnLayout {
             id: readings
             anchors.fill: parent
-            anchors.margins: 15
-            spacing: 11
-            RowLayout {
-                Layout.fillWidth: true
-                MeterGlyph {
-                    Layout.preferredWidth: 30
-                    Layout.preferredHeight: 30
+            anchors.margins: 18
+            spacing: 14
+            PanelHeader {
+                ink: widget.host.ink
+                tone: widget.host.accent
+                title: "System Monitor"
+                subtitle: widget.sample ? "Updates every 2 seconds" : "Waiting for the first reading"
+                onCloseRequested: details.visible = false
+                leading: MeterGlyph {
+                    width: 36
+                    height: 36
                 }
-                Text {
-                    Layout.fillWidth: true
-                    text: "System Monitor"
-                    font.pixelSize: 17
-                    font.weight: Font.DemiBold
-                    color: widget.host.ink
-                }
-                PanelButton {
-                    text: "×"
-                    Accessible.name: "Close"
-                    implicitWidth: 30
-                    onClicked: details.visible = false
-                }
-            }
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: 1
-                color: Qt.alpha(widget.host.ink, 0.13)
             }
             Repeater {
                 model: 4
@@ -255,10 +236,13 @@ ToolButton {
                     }
                 }
             }
-            PanelButton {
+            IconButton {
                 Layout.alignment: Qt.AlignRight
-                horizontalPadding: 12
-                text: "Open btop"
+                Layout.topMargin: 2
+                ink: widget.host.ink
+                tone: widget.host.accent
+                glyph: "terminal"
+                label: "Open btop"
                 onClicked: {
                     details.visible = false;
                     Quickshell.execDetached(["systemd-run", "--user", "--scope", "--quiet", "--collect",

@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 
 ToolButton {
     id: button
+    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
     required property bool busy
     required property color ink
     enabled: !busy

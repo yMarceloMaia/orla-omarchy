@@ -1,0 +1,216 @@
+import QtQuick
+
+// Small line icons drawn on a 16-unit grid, so the panel does not depend on an icon font.
+Canvas {
+    id: icon
+    required property string name
+    property color color: "white"
+    property real stroke: 1.5
+    implicitWidth: 16
+    implicitHeight: 16
+    antialiasing: true
+    onNameChanged: requestPaint()
+    onColorChanged: requestPaint()
+    onWidthChanged: requestPaint()
+    onPaint: {
+        const c = getContext("2d");
+        c.reset();
+        c.scale(width / 16, height / 16);
+        c.strokeStyle = color;
+        c.fillStyle = color;
+        c.lineWidth = stroke;
+        c.lineCap = "round";
+        c.lineJoin = "round";
+        c.beginPath();
+        switch (name) {
+        case "play":
+            c.moveTo(5, 3.2);
+            c.lineTo(12.6, 8);
+            c.lineTo(5, 12.8);
+            c.closePath();
+            c.fill();
+            return;
+        case "stop":
+            c.roundedRect(4, 4, 8, 8, 1.6, 1.6);
+            c.fill();
+            return;
+        case "restart":
+            c.arc(8, 8.4, 4.6, Math.PI * 0.2, Math.PI * 1.72, false);
+            c.stroke();
+            c.beginPath();
+            c.moveTo(11.9, 2.3);
+            c.lineTo(11.7, 5.1);
+            c.lineTo(8.9, 4.9);
+            c.stroke();
+            return;
+        case "terminal":
+            c.roundedRect(2, 3, 12, 10, 2, 2);
+            c.stroke();
+            c.beginPath();
+            c.moveTo(4.8, 6.4);
+            c.lineTo(6.8, 8.2);
+            c.lineTo(4.8, 10);
+            c.moveTo(8.4, 10.2);
+            c.lineTo(11.2, 10.2);
+            c.stroke();
+            return;
+        case "logs":
+            c.moveTo(3, 4.5);
+            c.lineTo(13, 4.5);
+            c.moveTo(3, 8);
+            c.lineTo(13, 8);
+            c.moveTo(3, 11.5);
+            c.lineTo(9, 11.5);
+            c.stroke();
+            return;
+        case "pin":
+        case "pinned": {
+            for (let i = 0; i < 10; i++) {
+                const r = i % 2 ? 2.6 : 5.6;
+                const a = -Math.PI / 2 + i * Math.PI / 5;
+                const x = 8 + r * Math.cos(a), y = 8.6 + r * Math.sin(a);
+                if (i)
+                    c.lineTo(x, y);
+                else
+                    c.moveTo(x, y);
+            }
+            c.closePath();
+            if (name === "pinned")
+                c.fill();
+            else
+                c.stroke();
+            return;
+        }
+        case "edit":
+            c.moveTo(3.5, 12.5);
+            c.lineTo(4.2, 9.6);
+            c.lineTo(10.6, 3.2);
+            c.lineTo(12.8, 5.4);
+            c.lineTo(6.4, 11.8);
+            c.closePath();
+            c.stroke();
+            return;
+        case "trash":
+            c.moveTo(3, 4.6);
+            c.lineTo(13, 4.6);
+            c.moveTo(6.3, 4.4);
+            c.lineTo(6.8, 2.8);
+            c.lineTo(9.2, 2.8);
+            c.lineTo(9.7, 4.4);
+            c.moveTo(4.4, 4.8);
+            c.lineTo(5.2, 13.2);
+            c.lineTo(10.8, 13.2);
+            c.lineTo(11.6, 4.8);
+            c.stroke();
+            return;
+        case "more":
+            for (const x of [3.5, 8, 12.5]) {
+                c.beginPath();
+                c.arc(x, 8, 1.25, 0, Math.PI * 2);
+                c.fill();
+            }
+            return;
+        case "chevron":
+            c.moveTo(6, 3.6);
+            c.lineTo(10.4, 8);
+            c.lineTo(6, 12.4);
+            c.stroke();
+            return;
+        case "copy":
+            c.roundedRect(5.4, 5.4, 8, 8, 1.6, 1.6);
+            c.moveTo(3, 10.4);
+            c.lineTo(3, 4.2);
+            c.quadraticCurveTo(3, 3, 4.2, 3);
+            c.lineTo(10.4, 3);
+            c.stroke();
+            return;
+        case "external":
+            c.moveTo(9, 3);
+            c.lineTo(13, 3);
+            c.lineTo(13, 7);
+            c.moveTo(13, 3);
+            c.lineTo(7.6, 8.4);
+            c.moveTo(11.4, 9.6);
+            c.lineTo(11.4, 13);
+            c.lineTo(3, 13);
+            c.lineTo(3, 4.6);
+            c.lineTo(6.4, 4.6);
+            c.stroke();
+            return;
+        case "health":
+            c.moveTo(2, 8.6);
+            c.lineTo(5, 8.6);
+            c.lineTo(6.8, 4.4);
+            c.lineTo(9.2, 12.4);
+            c.lineTo(11, 8.6);
+            c.lineTo(14, 8.6);
+            c.stroke();
+            return;
+        case "clock":
+            c.arc(8, 8, 5.6, 0, Math.PI * 2);
+            c.moveTo(8, 4.8);
+            c.lineTo(8, 8);
+            c.lineTo(10.4, 9.6);
+            c.stroke();
+            return;
+        case "calendar":
+            c.roundedRect(2.4, 3.4, 11.2, 10.2, 2, 2);
+            c.moveTo(2.4, 6.8);
+            c.lineTo(13.6, 6.8);
+            c.moveTo(5.4, 2);
+            c.lineTo(5.4, 4.4);
+            c.moveTo(10.6, 2);
+            c.lineTo(10.6, 4.4);
+            c.stroke();
+            return;
+        case "check":
+            c.moveTo(3.4, 8.4);
+            c.lineTo(6.6, 11.4);
+            c.lineTo(12.6, 4.8);
+            c.stroke();
+            return;
+        case "back":
+            c.moveTo(10, 3.6);
+            c.lineTo(5.6, 8);
+            c.lineTo(10, 12.4);
+            c.stroke();
+            return;
+        case "chevron-down":
+            c.moveTo(3.6, 6);
+            c.lineTo(8, 10.4);
+            c.lineTo(12.4, 6);
+            c.stroke();
+            return;
+        case "search":
+            c.arc(7, 7, 4.2, 0, Math.PI * 2);
+            c.moveTo(10.2, 10.2);
+            c.lineTo(13.4, 13.4);
+            c.stroke();
+            return;
+        case "folder":
+            c.moveTo(2.2, 4.4);
+            c.lineTo(6.2, 4.4);
+            c.lineTo(7.6, 5.8);
+            c.lineTo(13.8, 5.8);
+            c.lineTo(13.8, 12.6);
+            c.lineTo(2.2, 12.6);
+            c.closePath();
+            c.stroke();
+            return;
+        case "plus":
+            c.moveTo(8, 3);
+            c.lineTo(8, 13);
+            c.moveTo(3, 8);
+            c.lineTo(13, 8);
+            c.stroke();
+            return;
+        case "close":
+            c.moveTo(4.2, 4.2);
+            c.lineTo(11.8, 11.8);
+            c.moveTo(11.8, 4.2);
+            c.lineTo(4.2, 11.8);
+            c.stroke();
+            return;
+        }
+    }
+}

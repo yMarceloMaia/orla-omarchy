@@ -2,11 +2,13 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Wayland
 import Quickshell.Io
 import "../../components"
 
 ToolButton {
     id: tile
+    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
     required property var host
     readonly property var service: host.service
     readonly property var rows: service?.rows || []
@@ -66,23 +68,30 @@ ToolButton {
     }
     component Action: Button {
         id: button
+        HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
         property color tone: tile.host.ink
         property bool emphasized: false
-        implicitHeight: 32
-        padding: 7
-        opacity: enabled ? 1 : 0.48
+        implicitHeight: 28
+        leftPadding: 10
+        rightPadding: 10
+        topPadding: 0
+        bottomPadding: 0
+        hoverEnabled: true
+        opacity: enabled ? 1 : 0.45
         contentItem: Plain {
             text: button.text
-            color: button.tone
+            color: button.emphasized || button.tone !== tile.host.ink ? button.tone : Qt.alpha(button.tone, button.hovered ? 0.95 : 0.75)
             font.weight: Font.Medium
             font.pixelSize: 12
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle {
-            radius: 6
-            color: Qt.alpha(button.tone, button.down ? 0.20 : button.hovered ? 0.15 : button.emphasized ? 0.11 : 0.04)
-            border.color: button.visualFocus ? tile.host.accent : Qt.alpha(button.tone, 0.16)
+            radius: 7
+            color: button.emphasized ? Qt.alpha(button.tone, button.down ? 0.28 : button.hovered ? 0.21 : 0.13)
+                                     : Qt.alpha(button.tone, button.down ? 0.16 : button.hovered ? 0.09 : 0)
+            border.width: button.visualFocus ? 1.5 : 0
+            border.color: tile.host.accent
         }
     }
     contentItem: RowLayout {
@@ -107,10 +116,16 @@ ToolButton {
             }
         }
     }
-    background: Rectangle {
-        radius: 10
-        color: Qt.tint(tile.host.background, Qt.alpha(tile.host.ink, tile.hovered || tile.keepOpen ? 0.10 : 0.04))
-        border.color: tile.visualFocus || tile.keepOpen ? Qt.alpha(tile.host.accent, 0.65) : Qt.alpha(tile.host.ink, 0.18)
+    background: TileFace {
+        ink: tile.host.ink
+        surface: tile.host.background
+        tone: tile.connected ? tile.online : tile.host.accent
+        hovered: tile.hovered
+        active: tile.keepOpen
+        focused: tile.visualFocus
+        raised: tile.host.cfg.tileFill === "raised"
+        vertical: tile.host.vertical
+        leftEdge: tile.host.leftEdge
     }
 
     component CredentialField: TextField {
@@ -226,6 +241,7 @@ ToolButton {
 
             CheckBox {
                 id: remember
+                HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                 visible: !!tile.service?.canRemember
                 Layout.fillWidth: true
                 text: "Remember this login"
@@ -324,7 +340,7 @@ ToolButton {
         anchor.edges: tile.host.vertical ? (tile.host.leftEdge ? Edges.Right : Edges.Left) : Edges.Top
         anchor.gravity: anchor.edges
         implicitWidth: Math.min(detail ? 560 : 448, tile.host.screenWidth - 16)
-        implicitHeight: Math.min(detail ? 410 : top.implicitHeight + list.implicitHeight + 42,
+        implicitHeight: Math.min(detail ? 410 : top.implicitHeight + list.implicitHeight + 54,
                                  tile.host.screenHeight - tile.host.extent - 12, 470)
         property bool showFlow: false
         readonly property bool detail: showFlow && !!tile.service?.flowRow
@@ -376,41 +392,50 @@ ToolButton {
         }
         Component.onDestruction: if (counted && tile.service)
             tile.service.panels--
-        Rectangle {
+        GlassSurface {
+            id: glassFace
             anchors.fill: parent
-            radius: 14
-            color: tile.host.background
-            border.color: Qt.alpha(tile.host.ink, 0.20)
+            radius: tile.host.panelRadius ?? 14
+            ink: tile.host.ink
+            background: tile.host.background
+            glass: !!tile.host.glass
+            glassOpacity: tile.host.glassOpacity ?? 0.5
         }
         ColumnLayout {
             visible: !panel.detail
             anchors.fill: parent
-            anchors.margins: 14
-            spacing: 10
+            anchors.margins: 18
+            spacing: 12
             ColumnLayout {
                 id: top
                 Layout.fillWidth: true
                 spacing: 7
-                RowLayout {
-                    Layout.fillWidth: true
-                    LockMark { Layout.preferredWidth: 30; Layout.preferredHeight: 30 }
-                    Plain {
-                        text: "VPN Manager"
-                        Layout.fillWidth: true
-                        font.pixelSize: 17
-                        font.weight: Font.DemiBold
-                    }
-                    RefreshButton {
-                        ink: tile.host.ink
-                        busy: tile.service?.refreshing ?? false
-                        onClicked: tile.service.refresh()
-                    }
-                    Action {
-                        text: "×"
-                        Accessible.name: "Close"
-                        implicitWidth: 30
-                        onClicked: panel.visible = false
-                    }
+                PanelHeader {
+                    ink: tile.host.ink
+                    tone: tile.host.accent
+                    title: "VPN"
+                    subtitle: (tile.rows.length === 1 ? "1 profile" : tile.rows.length + " profiles") + (tile.rows.length ? ", " + tile.summary.toLowerCase() : "")
+                    subtitleColor: tile.connected ? tile.online : tile.transitioning || tile.awaitingAuth ? tile.waiting : Qt.alpha(tile.host.ink, 0.66)
+                    onCloseRequested: panel.visible = false
+                    leading: LockMark { width: 36; height: 36 }
+                    actions: [
+                        IconButton {
+                            ink: tile.host.ink
+                            tone: tile.host.accent
+                            glyph: "plus"
+                            tip: "Add an OpenVPN profile"
+                            enabled: !tile.service?.busy
+                            onClicked: tile.service.run("add")
+                        },
+                        IconButton {
+                            ink: tile.host.ink
+                            tone: tile.host.accent
+                            glyph: "restart"
+                            tip: tile.service?.refreshing ? "Refreshing…" : "Refresh"
+                            enabled: !tile.service?.refreshing
+                            onClicked: tile.service.refresh()
+                        }
+                    ]
                 }
                 Plain {
                     visible: !!text
@@ -420,28 +445,7 @@ ToolButton {
                     text: tile.service?.message || tile.service?.error ||
                         (tile.service?.available === false ? "Install OpenVPN 3 Linux to connect." : "")
                 }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Plain {
-                        text: tile.rows.length === 1 ? "1 OpenVPN profile" : tile.rows.length + " OpenVPN profiles"
-                        Layout.fillWidth: true
-                        font.pixelSize: 12
-                        color: tile.muted
-                    }
-                    Action {
-                        text: "Add profile…"
-                        Accessible.name: "Add OpenVPN profile"
-                        tone: tile.host.accent
-                        emphasized: !tile.rows.length
-                        enabled: !tile.service?.busy
-                        onClicked: tile.service.run("add")
-                    }
-                }
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 1
-                    color: Qt.alpha(tile.host.ink, 0.12)
-                }
+
             }
             ScrollView {
                 id: scroll
@@ -454,12 +458,25 @@ ToolButton {
                     id: list
                     width: scroll.availableWidth
                     spacing: 8
-                    Plain {
+                    ColumnLayout {
                         visible: !tile.rows.length
                         Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: tile.muted
-                        text: "Add a trusted .ovpn or .conf file to configure a connection."
+                        spacing: 6
+                        Plain { text: "No VPN profiles"; font.pixelSize: 14; font.weight: Font.DemiBold }
+                        Plain {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: tile.muted
+                            text: "Add a trusted .ovpn or .conf file from your VPN provider to connect from here."
+                        }
+                        Action {
+                            Layout.topMargin: 4
+                            text: "Add profile…"
+                            tone: tile.host.accent
+                            emphasized: true
+                            enabled: !tile.service?.busy
+                            onClicked: tile.service.run("add")
+                        }
                     }
                     Repeater {
                         model: tile.rows
@@ -478,11 +495,11 @@ ToolButton {
                                 ({connected: "Connected", paused: "Paused", connecting: "Connecting…", multiple: "Multiple sessions",
                                   auth_required: "Authentication required", disconnecting: "Disconnecting…", failed: "Connection failed", disconnected: "Disconnected"})[modelData.state]
                             Layout.fillWidth: true
-                            padding: 11
+                            padding: 12
                             background: Rectangle {
-                                radius: 8
-                                color: Qt.alpha(profile.active ? tile.online : tile.host.ink, profile.active ? 0.045 : 0.025)
-                                border.color: Qt.alpha(profile.active ? tile.online : tile.host.ink, profile.active ? 0.22 : 0.12)
+                                radius: 10
+                                color: Qt.alpha(profile.active ? tile.online : tile.host.ink, profile.active ? 0.06 : 0.03)
+                                border.color: profile.active ? Qt.alpha(tile.online, 0.28) : "transparent"
                             }
                             contentItem: ColumnLayout {
                                 spacing: 8
@@ -495,22 +512,24 @@ ToolButton {
                                             text: profile.modelData.name
                                             Layout.fillWidth: true
                                             elide: Text.ElideRight
-                                            font.pixelSize: 15
+                                            font.pixelSize: 14
                                             font.weight: Font.DemiBold
                                         }
                                         RowLayout {
                                             Layout.fillWidth: true
                                             spacing: 5
                                             Rectangle {
-                                                implicitWidth: 6; implicitHeight: 6; radius: 3
-                                                color: profile.stateTone
+                                                implicitWidth: 8; implicitHeight: 8; radius: 4
+                                                color: profile.idle && profile.modelData.state !== "failed" ? "transparent" : profile.stateTone
+                                                border.width: profile.idle && profile.modelData.state !== "failed" ? 1.3 : 0
+                                                border.color: Qt.alpha(tile.host.ink, 0.34)
                                             }
                                             Plain {
                                                 text: profile.status
                                                 color: profile.stateTone
                                                 Layout.fillWidth: true
                                                 wrapMode: Text.WordWrap
-                                                font.pixelSize: 11
+                                                font.pixelSize: 12
                                             }
                                         }
                                     }
@@ -524,8 +543,20 @@ ToolButton {
                                         emphasized: profile.awaitingAuth || !profile.canDisconnect
                                         onClicked: panel.openFlow(profile.modelData.id, profile.idle && !tile.service.flowBusy)
                                     }
+                                    IconButton {
+                                        ink: tile.host.ink
+                                        tone: tile.host.accent
+                                        glyph: profile.managing ? "chevron-down" : "more"
+                                        tip: profile.managing ? "Hide profile options" : "Profile options"
+                                        enabled: !tile.service.busy
+                                        onClicked: {
+                                            panel.manageId = profile.managing ? "" : profile.modelData.id;
+                                            panel.removeId = "";
+                                        }
+                                    }
                                 }
                                 RowLayout {
+                                    visible: profile.modelData.state === "multiple"
                                     Layout.fillWidth: true
                                     Plain {
                                         visible: profile.modelData.state === "multiple"
@@ -534,15 +565,6 @@ ToolButton {
                                         wrapMode: Text.WordWrap
                                         font.pixelSize: 11
                                         color: tile.muted
-                                    }
-                                    Item { Layout.fillWidth: true }
-                                    Action {
-                                        text: profile.managing ? "Done" : "Manage"
-                                        enabled: !tile.service.busy
-                                        onClicked: {
-                                            panel.manageId = profile.managing ? "" : profile.modelData.id;
-                                            panel.removeId = "";
-                                        }
                                     }
                                 }
                                 Flow {
@@ -591,30 +613,24 @@ ToolButton {
         ColumnLayout {
             visible: panel.detail
             anchors.fill: parent
-            anchors.margins: 14
-            spacing: 11
-            RowLayout {
-                Layout.fillWidth: true
-                Action {
-                    text: "‹"
-                    Accessible.name: "Back to VPN profiles"
-                    implicitWidth: 30
-                    onClicked: panel.showFlow = false
-                }
-                LockMark { Layout.preferredWidth: 30; Layout.preferredHeight: 30 }
-                Plain {
-                    text: panel.selected?.name || ""
-                    Layout.fillWidth: true
-                    elide: Text.ElideRight
-                    font.pixelSize: 17
-                    font.weight: Font.DemiBold
-                }
-                Action {
-                    text: "×"
-                    Accessible.name: "Close"
-                    implicitWidth: 30
-                    onClicked: panel.visible = false
-                }
+            anchors.margins: 18
+            spacing: 12
+            PanelHeader {
+                ink: tile.host.ink
+                tone: tile.host.accent
+                title: panel.selected?.name || ""
+                subtitle: "OpenVPN 3"
+                onCloseRequested: panel.visible = false
+                leading: [
+                    IconButton {
+                        ink: tile.host.ink
+                        tone: tile.host.accent
+                        glyph: "back"
+                        tip: "All VPN profiles"
+                        onClicked: panel.showFlow = false
+                    },
+                    LockMark { width: 36; height: 36 }
+                ]
             }
             Rectangle {
                 Layout.fillWidth: true
@@ -651,11 +667,7 @@ ToolButton {
                     }
                 }
             }
-            Plain {
-                text: "Connection log"
-                font.pixelSize: 12
-                font.weight: Font.DemiBold
-            }
+            SectionLabel { ink: tile.host.ink; title: "Connection log" }
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true

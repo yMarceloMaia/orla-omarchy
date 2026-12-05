@@ -52,6 +52,7 @@ ColumnLayout {
     }
     component SortButton: ToolButton {
         id: sort
+        HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
         required property string field
         padding: 0
         implicitHeight: 28
@@ -126,6 +127,7 @@ ColumnLayout {
             }
             ToolButton {
                 id: toggle
+                HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                 Layout.fillWidth: true
                 implicitHeight: 36
                 horizontalPadding: 10

@@ -2,10 +2,12 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Wayland
 import "../../components"
 
 ToolButton {
     id: tile
+    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
     required property var host
     readonly property var svc: host.service
     readonly property var rows: svc?.rows || []
@@ -27,10 +29,16 @@ ToolButton {
     implicitHeight: host.edge
     Accessible.name: "Docker Manager"
     onClicked: panel.visible = !panel.visible
-    background: Rectangle {
-        radius: 10
-        color: Qt.tint(tile.host.background, Qt.alpha(tile.host.ink, tile.hovered ? 0.1 : 0.045))
-        border.color: Qt.alpha(tile.host.ink, 0.16)
+    background: TileFace {
+        ink: tile.host.ink
+        surface: tile.host.background
+        tone: tile.blue
+        hovered: tile.hovered
+        active: tile.keepOpen
+        focused: tile.visualFocus
+        raised: tile.host.cfg.tileFill === "raised"
+        vertical: tile.host.vertical
+        leftEdge: tile.host.leftEdge
     }
     contentItem: RowLayout {
         spacing: 4
@@ -45,36 +53,47 @@ ToolButton {
             visible: !tile.compact
             color: tile.host.ink
             text: tile.svc?.online ? tile.activeCount : "–"
-            font.bold: true
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+            font.features: { "tnum": 1 }
         }
     }
     component Caption: Label {
         textFormat: Text.PlainText
         color: tile.host.ink
     }
-    component Command: Button {
-        id: button
-        property color tone: tile.host.ink
-        implicitHeight: 34
-        leftPadding: 12
-        rightPadding: 12
-        opacity: enabled ? 1 : 0.46
-        contentItem: Caption {
-            text: button.text
-            font.weight: Font.Medium
-            color: button.tone
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideMiddle
-        }
-        background: Rectangle {
-            radius: 7
-            color: Qt.alpha(button.tone, button.down ? 0.18 : button.hovered ? 0.12 : 0.055)
-            border.color: button.visualFocus ? tile.blue : Qt.alpha(button.tone, 0.16)
-        }
-    }
     function ram(bytes) {
         return bytes >= 1073741824 ? (bytes / 1073741824).toFixed(1) + " GiB" : Math.round(bytes / 1048576) + " MiB"
+    }
+    readonly property int stoppedCount: rows.length - activeCount
+    readonly property bool hasRam: rows.some(r => r.ram !== null)
+    readonly property string summary: !svc?.online ? (svc?.locked ? "Locked" : "Unavailable")
+        : !rows.length ? "No containers" : [activeCount + " running", stoppedCount ? stoppedCount + " stopped" : "",
+           hasRam ? ram(rows.reduce((sum, r) => sum + (r.ram || 0), 0)) + " RAM" : ""].filter(Boolean).join(", ")
+    function stateColor(state) {
+        return state === "running" ? green : state === "restarting" || state === "paused" ? (light ? "#865208" : "#f2c379") : Qt.alpha(host.ink, 0.34);
+    }
+    component DockerMark: Rectangle {
+        implicitWidth: 38
+        implicitHeight: 38
+        radius: 10
+        color: Qt.alpha(tile.blue, 0.13)
+        Image {
+            anchors.centerIn: parent
+            width: 24
+            height: 24
+            source: "docker.svg"
+            fillMode: Image.PreserveAspectFit
+        }
+    }
+    component StateDot: Rectangle {
+        property string state
+        implicitWidth: 8
+        implicitHeight: 8
+        radius: 4
+        color: state === "running" || state === "restarting" || state === "paused" ? tile.stateColor(state) : "transparent"
+        border.width: color.a === 0 ? 1.3 : 0
+        border.color: Qt.alpha(tile.host.ink, 0.34)
     }
     PopupWindow {
         id: panel
@@ -85,7 +104,7 @@ ToolButton {
         anchor.gravity: anchor.edges
         readonly property bool needsUnlock: !!tile.svc?.locked && !tile.svc?.online
         implicitWidth: Math.min(needsUnlock ? 408 : 520, tile.host.screenWidth - 16)
-        implicitHeight: Math.min(needsUnlock ? unlockView.implicitHeight + 40 : tile.svc?.online ? 488 : 224, tile.host.screenHeight - tile.host.extent - 16)
+        implicitHeight: Math.min(needsUnlock ? unlockView.implicitHeight + 40 : tile.svc?.online ? 500 : 200, tile.host.screenHeight - tile.host.extent - 16)
         property string selected: ""
         property bool watching: false
         function watch(value) {
@@ -103,52 +122,60 @@ ToolButton {
             selected = row.id
             tile.svc.message = ""
         }
-        Rectangle {
+        function openTerminal(op) {
+            const args = op === "shell" ? ["exec", "-it", selected, "sh"] : ["logs", "--tail", "200", "--follow", selected]
+            Quickshell.execDetached(["xdg-terminal-exec", "--"].concat(tile.svc.unlocked ? ["/usr/bin/pkexec", "--disable-internal-agent", tile.svc.helper, op, selected] : ["docker"].concat(args)))
+        }
+        GlassSurface {
+            id: glassFace
             anchors.fill: parent
-            radius: 14
-            color: tile.host.background
-            border.color: Qt.alpha(tile.host.ink, 0.22)
+            radius: tile.host.panelRadius ?? 14
+            ink: tile.host.ink
+            background: tile.host.background
+            glass: !!tile.host.glass
+            glassOpacity: tile.host.glassOpacity ?? 0.5
         }
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 16
+            anchors.margins: 18
             palette.buttonText: tile.host.ink
             palette.button: tile.host.surface
             focus: true
-            Keys.onEscapePressed: panel.visible = false
-            spacing: 10
+            Keys.onEscapePressed: {
+                if (panel.container) panel.selected = ""
+                else panel.visible = false
+            }
+            spacing: 12
             ColumnLayout {
                 id: unlockView
                 visible: panel.needsUnlock
                 Layout.fillWidth: true
                 spacing: 14
-                RowLayout {
-                    spacing: 12
-                    Rectangle {
-                        implicitWidth: 52; implicitHeight: 52; radius: 14
-                        color: Qt.alpha(tile.blue, 0.12)
-                        Image { anchors.centerIn: parent; width: 34; height: 34; source: "docker.svg" }
+                PanelHeader {
+                    ink: tile.host.ink
+                    tone: tile.blue
+                    title: tile.svc?.authorizing ? "Waiting for confirmation" : "Docker is locked"
+                    subtitle: "Docker"
+                    onCloseRequested: panel.visible = false
+                    leading: DockerMark {
                         Rectangle {
                             anchors.right: parent.right; anchors.bottom: parent.bottom
-                            width: 20; height: 20; radius: 8; color: tile.blue
+                            anchors.rightMargin: -3; anchors.bottomMargin: -3
+                            width: 18; height: 18; radius: 6; color: tile.blue
+                            border.width: 2; border.color: tile.host.background
                             Rectangle {
-                                anchors.horizontalCenter: parent.horizontalCenter; y: 4
-                                width: 8; height: 8; radius: 4; color: "transparent"
+                                anchors.horizontalCenter: parent.horizontalCenter; y: 3
+                                width: 7; height: 7; radius: 3.5; color: "transparent"
                                 border.width: 1.5; border.color: tile.host.background
                             }
-                            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 9; width: 10; height: 7; radius: 2; color: tile.host.background }
+                            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 7.5; width: 9; height: 6; radius: 1.5; color: tile.host.background }
                         }
                     }
-                    ColumnLayout {
-                        Layout.fillWidth: true; spacing: 2
-                        Caption { text: "Docker"; color: tile.muted; font.pixelSize: 13 }
-                        Caption { text: tile.svc?.authorizing ? "Authenticating" : "Access locked"; font.pixelSize: 20; font.weight: Font.DemiBold; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-                    }
-                    Command { text: "×"; implicitWidth: 32; Accessible.name: "Close panel"; onClicked: panel.visible = false }
                 }
                 Caption {
                     Layout.fillWidth: true; wrapMode: Text.WordWrap
-                    text: tile.svc?.authorizing ? "Confirm the request in the system dialog." : tile.svc?.installed ? "Allow read access to local containers and metrics for up to 10 minutes." : "Install the helper to unlock Docker using your system password."
+                    color: Qt.alpha(tile.host.ink, 0.82)
+                    text: tile.svc?.authorizing ? "Confirm the request in the system dialog." : tile.svc?.installed ? "Unlock read access to local containers and their metrics for up to 10 minutes." : "Install the helper once to unlock Docker with your system password."
                 }
                 Caption {
                     Layout.fillWidth: true; visible: !!tile.svc?.message
@@ -156,7 +183,8 @@ ToolButton {
                 }
                 Button {
                     id: unlockButton
-                    Layout.fillWidth: true; implicitHeight: 39
+                    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
+                    Layout.fillWidth: true; implicitHeight: 38
                     enabled: !tile.svc?.authorizing
                     text: tile.svc?.authorizing ? "Waiting for confirmation…" : tile.svc?.installed ? "Unlock Docker" : "Install authentication helper"
                     onClicked: tile.svc.unlock()
@@ -166,85 +194,120 @@ ToolButton {
                         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                     }
                     background: Rectangle {
-                        radius: 8; color: unlockButton.hovered ? Qt.tint(tile.blue, Qt.alpha(tile.host.ink, 0.09)) : tile.blue
-                        border.color: unlockButton.visualFocus ? tile.host.ink : "transparent"
+                        radius: 9; color: unlockButton.hovered ? Qt.tint(tile.blue, Qt.alpha(tile.host.ink, 0.09)) : tile.blue
+                        opacity: unlockButton.enabled ? 1 : 0.6
+                        border.width: unlockButton.visualFocus ? 2 : 0
+                        border.color: tile.host.ink
                     }
                 }
             }
-            RowLayout {
+            PanelHeader {
                 visible: !panel.needsUnlock
-                Image { source: "docker.svg"; Layout.preferredWidth: 26; Layout.preferredHeight: 26 }
-                Caption { text: "Docker"; font.pixelSize: 20; font.bold: true; Layout.fillWidth: true }
-                Caption { text: tile.svc?.online ? "●  Online" : tile.svc?.locked ? "○  Locked" : "○  Unavailable"; color: tile.svc?.online ? tile.green : tile.muted }
-                ToolButton { text: "×"; Accessible.name: "Close panel"; onClicked: panel.visible = false }
-                RefreshButton { busy: !!tile.svc?.busy; ink: tile.host.ink; onClicked: tile.svc.refresh() }
-            }
-            RowLayout {
-                visible: tile.svc?.online && !panel.container
-                Repeater {
-                    model: [
-                        [tile.activeCount, "Running"],
-                        [tile.rows.length - tile.activeCount, "Other states"],
-                        [tile.rows.some(r => r.ram !== null) ? tile.ram(tile.rows.reduce((sum,r) => sum + (r.ram || 0), 0)) : (tile.activeCount ? "—" : "0 MiB"), "RAM in use"]
-                    ]
-                    delegate: Rectangle {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 56
-                        radius: 0
-                        color: "transparent"
-                        Column {
-                            anchors.left: parent.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            Caption { text: modelData[0]; font.bold: true; font.pixelSize: 17 }
-                            Caption { text: modelData[1]; color: tile.muted; font.pixelSize: 11 }
-                        }
-                    }
+                ink: tile.host.ink
+                tone: tile.blue
+                title: panel.container ? panel.container.name : "Docker"
+                subtitle: panel.container ? [panel.container.project, tile.stateName(panel.container.state)].filter(Boolean).join(", ") : tile.summary
+                subtitleColor: !panel.container && tile.svc?.online && tile.activeCount ? tile.green : Qt.alpha(tile.host.ink, 0.66)
+                onCloseRequested: panel.visible = false
+                leading: [
+                    IconButton {
+                        visible: !!panel.container
+                        ink: tile.host.ink
+                        tone: tile.blue
+                        glyph: "back"
+                        tip: "All containers"
+                        onClicked: panel.selected = ""
+                    },
+                    DockerMark { visible: !panel.container; x: 0 }
+                ]
+                actions: IconButton {
+                    ink: tile.host.ink
+                    tone: tile.blue
+                    glyph: "restart"
+                    tip: tile.svc?.busy ? "Refreshing…" : "Refresh"
+                    enabled: !tile.svc?.busy
+                    onClicked: tile.svc.refresh()
                 }
             }
-            Caption { visible: !panel.needsUnlock && !!tile.svc?.error; text: tile.svc?.error || ""; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere }
-            Caption { visible: !panel.needsUnlock && !panel.container && !!tile.svc?.message; text: tile.svc?.message || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
-            Caption { visible: tile.svc?.online && !tile.rows.length; text: "No containers in this Docker context."; color: tile.muted }
+            Caption { visible: !panel.needsUnlock && !!tile.svc?.error; text: tile.svc?.error || ""; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: tile.danger }
+            Caption { visible: !panel.needsUnlock && !panel.container && !!tile.svc?.message; text: tile.svc?.message || ""; Layout.fillWidth: true; wrapMode: Text.Wrap; color: tile.muted }
+            ColumnLayout {
+                visible: !panel.needsUnlock && !tile.svc?.online
+                Layout.fillWidth: true
+                spacing: 4
+                Caption { text: "Docker is not responding"; font.weight: Font.DemiBold }
+                Caption { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: tile.muted; text: "Start the Docker service, then refresh." }
+            }
+            ColumnLayout {
+                visible: !!tile.svc?.online && !tile.rows.length && !panel.container
+                Layout.fillWidth: true
+                spacing: 4
+                Caption { text: "No containers"; font.weight: Font.DemiBold }
+                Caption { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: tile.muted; text: "Containers in the current Docker context appear here, grouped by Compose project." }
+            }
             ListView {
                 id: list
-                visible: !panel.needsUnlock && !panel.container
+                visible: !panel.needsUnlock && !panel.container && tile.rows.length > 0
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
+                spacing: 1
                 model: tile.rows
                 delegate: Column {
                     id: row
                     required property var modelData
                     required property int index
+                    readonly property bool firstOfGroup: index === 0 || tile.rows[index - 1]?.project !== modelData.project
                     width: list.width
-                    Caption {
-                        visible: row.index === 0 || tile.rows[row.index - 1]?.project !== row.modelData.project
+                    topPadding: firstOfGroup && index > 0 ? 12 : 0
+                    SectionLabel {
+                        visible: row.firstOfGroup
                         width: parent.width
-                        height: visible ? 32 : 0
-                        verticalAlignment: Text.AlignVCenter
-                        text: row.modelData.project
-                        elide: Text.ElideRight
-                        color: tile.blue
-                        font.bold: true
+                        height: visible ? 24 : 0
+                        ink: tile.host.ink
+                        title: row.modelData.project || "Standalone"
+                        count: tile.rows.filter(r => r.project === row.modelData.project && r.state === "running").length
+                        countColor: tile.green
                     }
                     ToolButton {
+                        id: entry
+                        HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                         width: parent.width
-                        height: 60
-                        padding: 8
+                        height: 40
+                        leftPadding: 10
+                        rightPadding: 6
+                        hoverEnabled: true
                         onClicked: panel.select(row.modelData)
-                        TapHandler { acceptedButtons: Qt.RightButton; onTapped: panel.select(row.modelData) }
-                        background: Rectangle { radius: 7; color: Qt.alpha(tile.host.ink, parent.hovered ? 0.10 : 0.035); border.color: parent.visualFocus ? tile.blue : "transparent" }
-                        contentItem: ColumnLayout {
-                            spacing: 2
-                            RowLayout {
-                                Caption { Layout.fillWidth: true; text: row.modelData.name; elide: Text.ElideRight; font.weight: Font.DemiBold }
-                                Caption { text: tile.stateName(row.modelData.state); color: row.modelData.state === "running" ? tile.green : tile.muted }
-                                Caption { text: "›"; color: tile.muted }
+                        Accessible.name: row.modelData.name + ", " + tile.stateName(row.modelData.state)
+                        background: Rectangle {
+                            radius: 8
+                            color: entry.hovered ? Qt.alpha(tile.host.ink, 0.045) : "transparent"
+                            border.width: entry.visualFocus ? 1.5 : 0
+                            border.color: tile.blue
+                        }
+                        contentItem: RowLayout {
+                            spacing: 10
+                            StateDot { state: row.modelData.state }
+                            Caption {
+                                Layout.fillWidth: true
+                                text: row.modelData.name
+                                elide: Text.ElideRight
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                                color: row.modelData.state === "running" ? tile.host.ink : Qt.alpha(tile.host.ink, 0.62)
                             }
-                            Caption { text: row.modelData.cpu === null ? "Metrics unavailable" : "CPU " + row.modelData.cpu.toFixed(1) + "%   ·   RAM " + tile.ram(row.modelData.ram); color: tile.muted; font.pixelSize: 11 }
-                            Rectangle {
-                                Layout.fillWidth: true; height: 3; radius: 2; color: Qt.alpha(tile.host.ink, 0.08)
-                                Rectangle { height: parent.height; width: parent.width * Math.min(1, (row.modelData.cpu || 0) / 100); radius: 2; color: tile.host.accent }
+                            Caption {
+                                text: row.modelData.state !== "running" ? tile.stateName(row.modelData.state)
+                                    : row.modelData.cpu === null ? "" : row.modelData.cpu.toFixed(1) + "%   " + tile.ram(row.modelData.ram)
+                                color: tile.muted
+                                font.pixelSize: 12
+                                font.features: { "tnum": 1 }
+                            }
+                            LineIcon {
+                                Layout.preferredWidth: 14
+                                Layout.preferredHeight: 14
+                                name: "chevron"
+                                color: Qt.alpha(tile.host.ink, entry.hovered ? 0.7 : 0.35)
                             }
                         }
                     }
@@ -259,115 +322,113 @@ ToolButton {
                 contentWidth: availableWidth
                 ColumnLayout {
                     width: actions.availableWidth
-                    spacing: 8
-                    Command {
-                        text: "‹  Projects"
-                        onClicked: panel.selected = ""
-                    }
+                    spacing: 14
                     RowLayout {
                         Layout.fillWidth: true
-                        Caption {
-                            Layout.fillWidth: true
-                            text: panel.container?.name || ""
-                            font.pixelSize: 23
-                            font.weight: Font.DemiBold
-                            wrapMode: Text.WrapAnywhere
-                        }
-                        Caption {
-                            text: tile.stateName(panel.container?.state)
-                            color: panel.container?.state === "running" ? tile.green : tile.muted
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Caption { Layout.fillWidth: true; text: panel.container?.project || ""; color: tile.muted; elide: Text.ElideRight }
-                        Command {
-                            text: (panel.container?.id || "").slice(0,12) + "  ⧉"
-                            Accessible.name: "Copy container ID"
-                            onClicked: {
-                                clipboard.text = panel.selected
-                                clipboard.selectAll()
-                                clipboard.copy()
-                                tile.svc.message = "ID copied."
-                            }
-                        }
-                    }
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 56
-                        radius: 8
-                        color: Qt.alpha(tile.blue, 0.065)
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            Repeater {
-                                model: [["CPU", panel.container?.cpu == null ? "—" : panel.container.cpu.toFixed(1) + "%"],
-                                        ["Memory", panel.container?.ram == null ? "—" : tile.ram(panel.container.ram)]]
-                                delegate: RowLayout {
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    Caption { text: modelData[0]; color: tile.muted }
-                                    Caption { text: modelData[1]; font.pixelSize: 17; font.weight: Font.DemiBold }
+                        spacing: 0
+                        Repeater {
+                            model: [["CPU", panel.container?.cpu == null ? "—" : panel.container.cpu.toFixed(1) + "%"],
+                                    ["Memory", panel.container?.ram == null ? "—" : tile.ram(panel.container.ram)],
+                                    ["ID", (panel.container?.id || "").slice(0, 12)]]
+                            delegate: ColumnLayout {
+                                required property var modelData
+                                required property int index
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Caption { Layout.fillWidth: true; text: modelData[0]; color: tile.muted; font.pixelSize: 12 }
+                                RowLayout {
+                                    spacing: 4
+                                    Caption {
+                                        text: modelData[1]
+                                        font.pixelSize: index === 2 ? 13 : 17
+                                        font.family: index === 2 ? "monospace" : Qt.application.font.family
+                                        font.weight: Font.DemiBold
+                                        font.features: { "tnum": 1 }
+                                    }
+                                    IconButton {
+                                        visible: index === 2
+                                        implicitHeight: 24
+                                        implicitWidth: 24
+                                        ink: tile.host.ink
+                                        tone: tile.blue
+                                        glyph: "copy"
+                                        tip: "Copy container ID"
+                                        onClicked: {
+                                            clipboard.text = panel.selected
+                                            clipboard.selectAll()
+                                            clipboard.copy()
+                                            tile.svc.message = "Container ID copied."
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+                    SectionLabel { ink: tile.host.ink; title: "Inspect" }
                     Flow {
                         Layout.fillWidth: true
                         Layout.preferredHeight: childrenRect.height
-                        spacing: 6
-                        Repeater {
-                            model: [["Live logs","logs"],["Open shell","shell"],["Health checks","health"]]
-                            delegate: Command {
-                                required property var modelData
-                                text: modelData[0]
-                                tone: tile.blue
-                                enabled: !tile.svc?.busyAction && (modelData[1] !== "shell" || panel.container?.state === "running")
-                                onClicked: {
-                                    const op = modelData[1]
-                                    if (op === "health") { tile.svc.run(op, panel.selected); return }
-                                    const args = op === "shell" ? ["exec","-it",panel.selected,"sh"] : ["logs","--tail","200","--follow",panel.selected]
-                                    Quickshell.execDetached(["xdg-terminal-exec","--"].concat(tile.svc.unlocked ? ["/usr/bin/pkexec","--disable-internal-agent",tile.svc.helper,op,panel.selected] : ["docker"].concat(args)))
-                                }
-                            }
+                        spacing: 4
+                        IconButton {
+                            ink: tile.host.ink; tone: tile.blue
+                            glyph: "logs"; label: "Live logs"
+                            enabled: !tile.svc?.busyAction
+                            onClicked: panel.openTerminal("logs")
+                        }
+                        IconButton {
+                            ink: tile.host.ink; tone: tile.blue
+                            glyph: "terminal"; label: "Open shell"
+                            enabled: !tile.svc?.busyAction && panel.container?.state === "running"
+                            onClicked: panel.openTerminal("shell")
+                        }
+                        IconButton {
+                            ink: tile.host.ink; tone: tile.blue
+                            glyph: "health"; label: "Health checks"
+                            enabled: !tile.svc?.busyAction
+                            onClicked: tile.svc.run("health", panel.selected)
                         }
                     }
-                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Qt.alpha(tile.host.ink, 0.13) }
-                    RowLayout {
-                        spacing: 8
-                        Command {
-                            visible: ["exited","created"].includes(panel.container?.state)
-                            text: "Start"
-                            tone: tile.green
+                    SectionLabel { ink: tile.host.ink; title: "Container" }
+                    Flow {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: childrenRect.height
+                        spacing: 4
+                        IconButton {
+                            visible: ["exited", "created"].includes(panel.container?.state)
+                            ink: tile.host.ink; tone: tile.green; primary: true
+                            glyph: "play"; label: "Start"
                             enabled: !tile.svc?.busyAction
                             onClicked: tile.svc.run("start", panel.selected)
                         }
-                        Command {
+                        IconButton {
                             visible: panel.container?.state === "running"
-                            text: "Restart"
+                            ink: tile.host.ink; tone: tile.blue
+                            glyph: "restart"; label: "Restart"
                             enabled: !tile.svc?.busyAction
                             onClicked: tile.svc.run("restart", panel.selected)
                         }
-                        Command {
+                        IconButton {
                             visible: panel.container?.state === "running"
-                            text: "Stop container"
-                            tone: tile.danger
+                            ink: tile.host.ink; tone: tile.blue; danger: true
+                            glyph: "stop"; label: "Stop"
                             enabled: !tile.svc?.busyAction
                             onClicked: tile.svc.run("stop", panel.selected)
                         }
                     }
                     TextEdit { id: clipboard; visible: false }
-                    Caption { visible: !!panel.container?.urls?.length; text: "Published ports"; font.weight: Font.DemiBold }
+                    SectionLabel { visible: !!panel.container?.urls?.length; ink: tile.host.ink; title: "Published ports"; count: panel.container?.urls?.length || 0 }
                     Repeater {
                         model: panel.container?.urls || []
-                        delegate: Command {
-                            Layout.maximumWidth: actions.availableWidth
+                        delegate: IconButton {
                             required property string modelData
-                            text: "Open " + modelData
+                            Layout.maximumWidth: actions.availableWidth
+                            ink: tile.host.ink; tone: tile.blue
+                            glyph: "external"
+                            label: modelData
                             onClicked: Qt.openUrlExternally(modelData)
                         }
                     }
-                    Caption { Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; text: tile.svc?.message || ""; visible: !!text }
+                    Caption { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: tile.svc?.message || ""; visible: !!text; color: tile.muted }
                 }
             }
         }
