@@ -1,8 +1,20 @@
 # Orla
 
-Orla is a per-workspace dock for Omarchy and Hyprland, inspired by the [Grassfield dock](https://github.com/grassfieldhq/grassfield). It runs in a separate Quickshell process and shows the apps on each monitor's current workspace. Pin and reorder apps, preview their windows, and minimize or restore them from the dock.
+Orla is a per-workspace dock for Omarchy and Hyprland, inspired by the [Grassfield dock](https://github.com/grassfieldhq/grassfield). This edition runs as a service plugin of the Omarchy shell, inside its Quickshell process, and shows the apps on each monitor's current workspace. Pin and reorder apps, preview their windows, and minimize or restore them from the dock.
 
-## Installation
+## Omarchy shell plugin
+
+This repository is Orla packaged as the Omarchy shell plugin `marcelomaia.orla`. The standalone edition, with its own Quickshell process and systemd unit, lives at [yMarceloMaia/Orla](https://github.com/yMarceloMaia/Orla). Run one or the other, not both.
+
+```bash
+git clone https://github.com/yMarceloMaia/orla-omarchy ~/.config/omarchy/plugins/marcelomaia.orla
+omarchy plugin enable marcelomaia.orla
+ln -sfn ~/.config/omarchy/plugins/marcelomaia.orla/orla ~/.local/bin/orla
+```
+
+When the plugin loads, it turns off Omarchy's own dock and registers Orla's Hyprland layer rules. After editing its files, reload it with `omarchy-shell shell reloadPlugins`. Its IPC targets are `orla-overview` and `orla-settings`, reached through `omarchy-shell`. To go back to Omarchy's dock, run `omarchy plugin disable marcelomaia.orla` and `omarchy plugin enable omarchy.dock`.
+
+## Installation (standalone)
 
 Run these commands **as your regular user in an Omarchy graphical session**. Orla uses Hyprland's Lua configuration and a systemd user service. The tested setup is Omarchy 4.5, Hyprland 0.56.2, and Quickshell 0.3.2 with Qt 6. It also requires Git, Python 3 with PyGObject (`python-gobject` on Arch), Zenity, and GIO. The installer checks for the commands it needs.
 

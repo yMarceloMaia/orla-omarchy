@@ -8,9 +8,14 @@ import Quickshell.Wayland
 import "DockFit.js" as DockFit
 import "components"
 
-ShellRoot {
+// Orla as a service plugin of the Omarchy shell: it runs in that shell's Quickshell process,
+// which creates this root without a visual parent. Its windows are its own layer surfaces.
+Item {
     id: root
-    property string helper: Quickshell.env("HOME") + "/.local/bin/orla"
+    // The CLI bundled with the plugin, not whichever `orla` is on PATH.
+    readonly property string helper: decodeURIComponent(Qt.resolvedUrl("orla").toString().replace(/^file:\/\//, ""))
+    // Before anything shows: hide Omarchy's own dock and register Orla's Hyprland layer rules.
+    Component.onCompleted: Quickshell.execDetached([helper, "plugin-start"])
     property var state: ({
             cfg: {
                 pins: [],
@@ -1615,7 +1620,7 @@ ShellRoot {
         }
     }
     IpcHandler {
-        target: "overview"
+        target: "orla-overview"
         function toggle(monitor: string, workspace: int): void {
             if (root.overviewMonitor === monitor) {
                 root.overviewMonitor = "";
@@ -1664,7 +1669,7 @@ ShellRoot {
         }
     }
     IpcHandler {
-        target: "settings"
+        target: "orla-settings"
         function open(): void {
             root.cmd("settings");
         }

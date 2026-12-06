@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "marcelomaia.orla",
+  "name": "Orla",
+  "version": "1.0.0",
+  "author": "marcelomaia",
+  "description": "Per-workspace dock with widgets, running inside the Omarchy shell",
+  "kinds": ["service"],
+  "entryPoints": { "service": "shell.qml" }
+}

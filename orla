@@ -9,8 +9,11 @@ import socket
 import subprocess
 import time
 import tomllib
+import zlib
 import sys
 from pathlib import Path
+# The Omarchy shell reloads the plugin on any write in its folder, bytecode caches included.
+sys.dont_write_bytecode = True
 from plugin_catalog import discover
 
 ROOT = Path(__file__).resolve().parent
@@ -21,12 +24,50 @@ UNIT = "orla.service"
 MARK = CONFIG.parent / "restore-native"
 
 
+def register_layer_rules():
+    try:
+        # The transition overlay draws its own motion: Hyprland's layer fade would play on top of it.
+        run("hyprctl", "eval", 'hl.layer_rule({ match = { namespace = "orla-window-transition" }, no_anim = true, animation = "none" })')
+        # Glass blur for the dock, panels, menus and popups. A layer rule, not the app's blur region,
+        # because Hyprland misplaces that region on rotated monitors.
+        run("hyprctl", "eval", 'hl.layer_rule({ match = { namespace = "^orla-(dock|menu|widget-panel|project-panel)$" }, blur = true, blur_popups = true, ignore_alpha = 0.01 })')
+    except subprocess.CalledProcessError:
+        pass
+
+
+def shell_ipc(target, *args):
+    # Orla is a service plugin of the Omarchy shell: its IPC targets live in that process.
+    run("omarchy-shell", target, *args)
+
+
 def run(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
+def workspace_id(ws):
+    # Hyprland 0.57 dropped the (negative) id of special workspaces; give them a stable negative one again,
+    # and 0 to the "no special workspace" placeholder, so ids keep meaning what the rest of Orla expects.
+    if not isinstance(ws, dict) or isinstance(ws.get("id"), int):
+        return ws
+    name = ws.get("name") or ""
+    ws["id"] = -(1000 + zlib.crc32(name.encode()) % 1_000_000) if name else 0
+    return ws
+
+
+def normalize(data):
+    items = data if isinstance(data, list) else [data]
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        if "monitorID" in item or item.get("type") in ("special", "normal"):
+            workspace_id(item)
+        for key in ("workspace", "activeWorkspace", "specialWorkspace"):
+            workspace_id(item.get(key))
+    return data
+
+
 def query(key):
-    return json.loads(run("hyprctl", "-j", key))
+    return normalize(json.loads(run("hyprctl", "-j", key)))
 
 
 def dispatch(expr):
@@ -315,14 +356,14 @@ def show_settings():
     import time
     with (Path(os.environ["XDG_RUNTIME_DIR"]) / "orla-settings.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        pid = int(run("systemctl", "--user", "show", UNIT, "-p", "MainPID", "--value"))
+        # Orla runs inside the Omarchy shell's process now, so its settings window is found by title.
         def find():
-            return next((w for w in query("clients") if w["pid"] == pid
-                         and w["title"] in ("Orla · Settings", "Orla · Configurações") and w["mapped"]), None)
+            return next((w for w in query("clients")
+                         if w["title"] in ("Orla · Settings", "Orla · Configurações") and w["mapped"]), None)
         dest = query("activeworkspace")["id"]
         window = find()
         if not window:
-            run("qs", "ipc", "-p", str(ROOT / "shell.qml"), "call", "settings", "createWindow")
+            shell_ipc("orla-settings", "createWindow")
             for _ in range(35):
                 window = find()
                 if window:
@@ -424,19 +465,17 @@ def main(action, *args):
         except (OSError, ValueError, GLib.Error):
             ok = False
         raise SystemExit(0 if ok else 1)
+    if action == "plugin-start":
+        # Called by the Omarchy shell plugin when it loads: the work run-shell did before starting quickshell.
+        register_layer_rules()
+        main("native-off")
+        return
     if action == "run-shell":
         # The session can finish starting while the Omarchy shell opens its IPC.
         for attempt in range(30):
             try:
                 query("monitors")
-                # The transition overlay draws its own motion: Hyprland's layer fade would play on top of it.
-                try:
-                    run("hyprctl", "eval", 'hl.layer_rule({ match = { namespace = "orla-window-transition" }, no_anim = true, animation = "none" })')
-                    # Glass blur for the dock, panels, menus and popups. A layer rule, not the app's blur region,
-                    # because Hyprland misplaces that region on rotated monitors.
-                    run("hyprctl", "eval", 'hl.layer_rule({ match = { namespace = "^orla-(dock|menu|widget-panel|project-panel)$" }, blur = true, blur_popups = true, ignore_alpha = 0.01 })')
-                except subprocess.CalledProcessError:
-                    pass
+                register_layer_rules()
                 main("native-off")
                 break
             except (subprocess.CalledProcessError, ValueError):
@@ -459,8 +498,7 @@ def main(action, *args):
     if action == "overview":
         monitor = next((m for m in query("monitors") if m["focused"]), None)
         if monitor:
-            run("qs", "ipc", "-p", str(ROOT / "shell.qml"), "call", "overview", "toggle",
-                monitor["name"], str(monitor["activeWorkspace"]["id"]))
+            shell_ipc("orla-overview", "toggle", monitor["name"], str(monitor["activeWorkspace"]["id"]))
         return
     if action == "watch":
         watch()

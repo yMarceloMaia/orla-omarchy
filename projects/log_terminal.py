@@ -10,6 +10,8 @@ import sys
 import time
 from pathlib import Path
 
+# The Omarchy shell reloads the plugin on any write in its folder, bytecode caches included.
+sys.dont_write_bytecode = True
 from runner import state_label
 
 

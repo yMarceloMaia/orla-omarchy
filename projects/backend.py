@@ -9,6 +9,8 @@ import time
 import uuid
 from pathlib import Path
 
+# The Omarchy shell reloads the plugin on any write in its folder, bytecode caches included.
+sys.dont_write_bytecode = True
 import registry
 import runner
 from metrics import Sampler, system_ports

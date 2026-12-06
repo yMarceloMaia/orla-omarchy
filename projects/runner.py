@@ -14,6 +14,8 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
+# The Omarchy shell reloads the plugin on any write in its folder, bytecode caches included.
+sys.dont_write_bytecode = True
 from registry import database
 
 # Existing databases and already-running supervisors use these persisted state codes.
