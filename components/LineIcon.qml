@@ -116,6 +116,21 @@ Canvas {
             c.lineTo(6, 12.4);
             c.stroke();
             return;
+        case "sliders":
+            c.moveTo(2.5, 4.5);
+            c.lineTo(13.5, 4.5);
+            c.moveTo(2.5, 8);
+            c.lineTo(13.5, 8);
+            c.moveTo(2.5, 11.5);
+            c.lineTo(13.5, 11.5);
+            c.stroke();
+            for (const [x, y] of [[10.5, 4.5], [5.5, 8], [9, 11.5]]) {
+                c.beginPath();
+                c.arc(x, y, 1.8, 0, Math.PI * 2);
+                c.fillStyle = color;
+                c.fill();
+            }
+            return;
         case "copy":
             c.roundedRect(5.4, 5.4, 8, 8, 1.6, 1.6);
             c.moveTo(3, 10.4);

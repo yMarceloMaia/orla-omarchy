@@ -18,6 +18,8 @@ GithubTile {
     maxPanelWidth: host.screenWidth - 16
     maxPanelHeight: host.screenHeight - host.extent - 16
     data: host.service.githubData
+    pendingRows: host.service.pendingRows
+    onVisited: pr => host.service.markSeen(pr)
     errorText: host.service.githubError
     busy: host.service.busy
     pushSuggestions: host.service.pushSuggestions

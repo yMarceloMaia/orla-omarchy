@@ -28,8 +28,17 @@ MediaTile {
         onTapped: widget.host.savePreference("iconOnly", !widget.manualIconOnly)
     }
 
+    // Slim hides the original tile. Listen on its visible loader instead.
+    TapHandler {
+        parent: widget.host
+        enabled: widget.iconOnly && widget.shown
+        acceptedButtons: Qt.LeftButton
+        onTapped: playerPanel.visible = true
+    }
+
     HoverHandler {
         id: iconHover
+        parent: widget.host
         cursorShape: Qt.PointingHandCursor
         enabled: widget.iconOnly
     }
@@ -56,7 +65,7 @@ MediaTile {
 
         visible: false
         color: "transparent"
-        anchor.item: widget
+        anchor.item: widget.host
         anchor.edges: widget.host.vertical ? (widget.host.leftEdge ? Edges.Right : Edges.Left) : Edges.Top
         anchor.gravity: anchor.edges
         implicitWidth: playerCard.width

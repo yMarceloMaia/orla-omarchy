@@ -1,0 +1,10 @@
+{
+  "apiVersion": 1,
+  "id": "orla.clickup",
+  "name": "ClickUp",
+  "widget": "Widget.qml",
+  "service": "Service.qml",
+  "setting": "plugin.orla.clickup.enabled",
+  "defaultEnabled": false,
+  "order": 59
+}

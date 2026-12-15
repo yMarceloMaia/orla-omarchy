@@ -1,5 +1,7 @@
 import QtQuick
+import qs.Commons as Commons
 import Quickshell
+import "components"
 
 Rectangle {
     id: preview
@@ -13,6 +15,7 @@ Rectangle {
     required property int extraThickness
     required property bool dockDepth
     required property real rounding
+    property string slimIndicatorStyle: "line"
     required property bool indicators
     required property bool lightMode
     required property color accent
@@ -27,6 +30,9 @@ Rectangle {
 
     readonly property bool vertical: position !== "bottom"
     readonly property bool leftEdge: position === "left"
+    readonly property bool slim: dockLayout === "slim"
+    readonly property bool omarchyLayout: slim || dockLayout === "omarchy"
+    readonly property bool notch: dockLayout === "notch"
     readonly property bool bar: dockLayout === "bar"
     readonly property bool glass: finish === "glass"
     readonly property bool paper: finish === "paper"
@@ -36,7 +42,7 @@ Rectangle {
     readonly property color rear: glass ? glassTop : paper ? base : Qt.tint(base, Qt.alpha(neon ? edgeColor : ink, 0.12))
     readonly property color front: glass ? glassBottom : paper ? base : Qt.tint(base, Qt.alpha("black", 0.11))
     readonly property real fillOpacity: glass ? glassOpacity : finish === "classic" && classicTranslucent ? 0.83 : 1
-    readonly property int iconEdge: Math.max(12, Math.round(iconSize * (vertical ? 0.37 : 0.68)))
+    readonly property int iconEdge: slim ? (vertical ? 14 : 18) : Math.max(12, Math.round(iconSize * (vertical ? 0.37 : 0.68)))
     readonly property int extraEdge: Math.round(extraThickness * (vertical ? 0.37 : 0.68))
 
     Accessible.name: "Live dock preview"
@@ -80,15 +86,21 @@ Rectangle {
 
     Item {
         id: dock
-        readonly property int longEdge: preview.fillEdge
+        readonly property int longEdge: preview.omarchyLayout || preview.notch ? (preview.vertical ? preview.height : preview.width) : preview.fillEdge
             ? (preview.vertical ? preview.height : preview.width) - 24
             : icons.implicitWidth + 16
-        readonly property int shortEdge: preview.iconEdge + 19 + preview.extraEdge
+        readonly property int shortEdge: preview.slim ? preview.iconEdge + 6 : preview.iconEdge + (preview.omarchyLayout ? 14 : 19) + preview.extraEdge
         width: preview.vertical ? shortEdge : longEdge
         height: preview.vertical ? longEdge : shortEdge
-        x: !preview.vertical ? (preview.width - width) / 2 : preview.leftEdge ? 12 : preview.width - width - 12
-        y: preview.vertical ? (preview.height - height) / 2 : preview.height - height - 12
+        readonly property int margin: preview.omarchyLayout || preview.notch ? 0 : 12
+        x: !preview.vertical ? (preview.width - width) / 2 : preview.leftEdge ? margin : preview.width - width - margin
+        y: preview.vertical ? (preview.height - height) / 2 : preview.height - height - margin
 
+        Rectangle {
+            anchors.fill: parent
+            visible: preview.omarchyLayout
+            color: Commons.Color.bar.background
+        }
         Rectangle {
             anchors.fill: parent
             visible: preview.bar
@@ -127,12 +139,32 @@ Rectangle {
             }
         }
 
+        Loader {
+            anchors.fill: parent
+            active: preview.visible && preview.notch
+            sourceComponent: DockNotch {
+                horizontal: preview.vertical
+                colors: [preview.rear, preview.front]
+                opacity: preview.fillOpacity
+                vertical: preview.vertical
+                leftEdge: preview.leftEdge
+                contentLength: icons.implicitWidth + 8
+            }
+        }
+
         Row {
             id: icons
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: preview.vertical ? 0 : -2
+            anchors.verticalCenterOffset: preview.vertical || preview.slim ? 0 : -2
             rotation: preview.vertical ? 90 : 0
             spacing: preview.vertical ? 4 : 7
+            Item {
+                visible: preview.omarchyLayout
+                width: preview.iconEdge
+                height: width
+                rotation: preview.vertical ? -90 : 0
+                OmarchyLauncher {}
+            }
             Repeater {
                 model: ["system-file-manager", "utilities-terminal", "folder", "preferences-system"]
                 delegate: Item {
@@ -158,11 +190,22 @@ Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.top: parent.bottom
                         anchors.topMargin: 3
-                        visible: preview.indicators && icon.index === 1
+                        visible: !preview.omarchyLayout && preview.indicators && icon.index === 1
                         width: 8
                         height: 2
                         radius: 1
                         color: preview.neon || !preview.lightMode ? "#f1f4fb" : "#313b4c"
+                    }
+                    OmarchyIndicator {
+                        position: preview.position
+                        focused: icon.index === 1
+                        slim: preview.slim
+                        indicatorStyle: preview.slimIndicatorStyle
+                        visible: preview.omarchyLayout && (focused || (preview.indicators && icon.index === 0))
+                    }
+                    MinimizedCorners {
+                        anchors.fill: parent
+                        active: preview.indicators && icon.index === 2
                     }
                 }
             }

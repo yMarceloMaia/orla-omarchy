@@ -18,10 +18,10 @@ query($from: DateTime!, $to: DateTime!, $cursor: String, $overview: Boolean!, $e
   authored: search(query: $authoredQuery, type: ISSUE, first: 50, after: $cursor) {
     issueCount
     pageInfo { hasNextPage endCursor }
-    nodes { ...pr ... on PullRequest { mergeable totalCommentsCount createdAt } }
+    nodes { ...pr ... on PullRequest { mergeable createdAt } }
   }
 }
 fragment pr on PullRequest {
-  title url number headRefName baseRefName repository { nameWithOwner }
+  id title url number totalCommentsCount headRefName baseRefName repository { nameWithOwner }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
 }

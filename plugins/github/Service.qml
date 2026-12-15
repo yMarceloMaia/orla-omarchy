@@ -1,4 +1,5 @@
 import QtQuick
+import QtCore as Core
 import Quickshell
 import Quickshell.Io
 
@@ -33,6 +34,27 @@ Item {
         pushCheck.running = true;
     }
     property var githubData: ({})
+    // Keep acknowledgments local to Orla and separate for each GitHub account.
+    Core.Settings {
+        id: commentState
+        location: "file://" + Quickshell.statePath("orla-github.ini")
+        property string saved: "{}"
+    }
+    readonly property var seen: {
+        try { return JSON.parse(commentState.saved) || {}; }
+        catch (_) { return {}; }
+    }
+    function commentKey(pr) { return githubData.login + "/" + pr.id; }
+    function pending(pr) {
+        return pr.comments > 0 && seen[commentKey(pr)] !== pr.comments;
+    }
+    readonly property var pendingRows: (githubData.authored?.rows || []).filter(pr => pending(pr))
+    function markSeen(pr) {
+        if (!pr.comments || !pending(pr)) return;
+        const next = Object.assign({}, seen);
+        next[commentKey(pr)] = pr.comments;
+        commentState.saved = JSON.stringify(next);
+    }
     property var githubBaseline: null
     property double githubSince: 0
     function updateGithub(result) {

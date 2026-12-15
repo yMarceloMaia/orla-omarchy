@@ -60,11 +60,9 @@ def github_activity(org):
                 payload["alerts"][pr["url"]] = dict(count=pr["totalCommentsCount"], merge=pr["mergeable"],
                                                      created=pr["createdAt"], repo=pr["repository"]["nameWithOwner"],
                                                      number=pr["number"])
-            if len(rows) >= 20:
-                continue
             commits = pr["commits"]["nodes"]
             rollup = commits[-1]["commit"]["statusCheckRollup"] if commits else None
-            rows.append(dict(title=pr["title"], url=pr["url"], repo=pr["repository"]["nameWithOwner"],
+            rows.append(dict(id=pr["id"], comments=pr["totalCommentsCount"], title=pr["title"], url=pr["url"], repo=pr["repository"]["nameWithOwner"],
                              head=pr["headRefName"], base=pr["baseRefName"], conflict=pr.get("mergeable") == "CONFLICTING",
                              number=pr["number"], checks=rollup["state"] if rollup else "NONE"))
         payload[group] = dict(count=data[group]["issueCount"], rows=rows)

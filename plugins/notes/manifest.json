@@ -1,0 +1,10 @@
+{
+  "apiVersion": 1,
+  "id": "orla.notes",
+  "name": "Quick Notes",
+  "widget": "Widget.qml",
+  "service": "Service.qml",
+  "setting": "plugin.orla.notes.enabled",
+  "defaultEnabled": false,
+  "order": 6
+}

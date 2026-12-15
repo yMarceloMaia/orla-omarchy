@@ -38,7 +38,10 @@ FloatingWindow {
     readonly property bool compactLayout: settingsFrame.width < 685
     readonly property string dockLayout: cfg.dockLayout || (cfg.islands ? "islands" : "bar")
     readonly property string finish: cfg.dockFinish || "classic"
-    readonly property bool glassFinish: dockLayout !== "islands" && finish === "glass"
+    readonly property bool slim: dockLayout === "slim"
+    readonly property bool supportsFinish: !slim && dockLayout !== "islands" && dockLayout !== "omarchy"
+    readonly property bool adjustableShape: supportsFinish && dockLayout !== "notch"
+    readonly property bool glassFinish: supportsFinish && finish === "glass"
     readonly property var sections: [
         {name: "Appearance", hint: "Layout, finish and motion"},
         {name: "Windows", hint: "Visibility and minimized apps"},
@@ -333,19 +336,20 @@ FloatingWindow {
                     spacing: 13
 
                     DockSettingsPreview {
-                        raised: page.cfg.tileFill === "raised"
+                        raised: !page.slim && page.cfg.tileFill === "raised"
                         visible: page.section === 0
                         Layout.fillWidth: true
                         Layout.preferredHeight: page.compactLayout ? 145 : 170
                         dockLayout: page.dockLayout
                         finish: page.finish
                         position: page.cfg.position || "bottom"
-                        fillEdge: page.cfg.fillEdge === true && page.dockLayout !== "islands"
+                        fillEdge: page.cfg.fillEdge === true && page.adjustableShape
                         iconSize: sizeSlider.value
                         extraThickness: thicknessSlider.value
                         dockDepth: page.cfg.dockDepth === true
                         rounding: roundingSlider.value
                         indicators: page.cfg.indicators ?? true
+                        slimIndicatorStyle: page.cfg.slimIndicatorStyle || "line"
                         lightMode: page.lightMode
                         accent: page.accent
                         surface: page.color
@@ -370,15 +374,16 @@ FloatingWindow {
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
+                                Layout.columnSpan: page.compactLayout ? 1 : 2
                                 SettingsLabel { heading: true; text: "Layout" }
                                 SettingsChoices {
-                                    options: [["bar", "Bar"], ["islands", "Islands"], ["shelf", "3D Shelf"]]
+                                    options: [["bar", "Bar"], ["islands", "Islands"], ["shelf", "3D Shelf"], ["notch", "Notch"], ["omarchy", "Omarchy"], ["slim", "Slim"]]
                                     setting: "dockLayout"
                                     selected: page.dockLayout
                                 }
                             }
                             ColumnLayout {
-                                visible: page.dockLayout !== "islands"
+                                visible: page.supportsFinish
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
                                 SettingsLabel { heading: true; text: "Finish" }
@@ -411,18 +416,27 @@ FloatingWindow {
                         }
                         SettingsDivider {}
                         SettingsToggle {
-                            visible: page.dockLayout !== "islands"
+                            visible: page.adjustableShape
                             text: "Fill screen edge"
                             checked: page.cfg.fillEdge === true
                             onClicked: page.edited("fillEdge", checked)
                         }
-                        SettingsLabel { heading: true; text: "Icon and widget fill" }
+                        SettingsLabel { visible: page.slim; heading: true; text: "Window indicator" }
+                        SettingsChoices {
+                            visible: page.slim
+                            options: [["line", "Line"], ["dot", "Dot"], ["pill", "Pill"]]
+                            setting: "slimIndicatorStyle"
+                            selected: page.cfg.slimIndicatorStyle || "line"
+                        }
+                        SettingsLabel { visible: !page.slim; heading: true; text: "Icon and widget fill" }
                         SettingsChoices {
                             options: [["classic", "Classic"], ["raised", "Raised 3D"]]
+                            visible: !page.slim
                             setting: "tileFill"
                             selected: page.cfg.tileFill || "classic"
                         }
                         SettingsRange {
+                            visible: !page.slim
                             id: sizeSlider
                             label: "Icon size"
                             unit: " px"
@@ -431,6 +445,7 @@ FloatingWindow {
                             from: 30; to: 68; stepSize: 2
                         }
                         SettingsRange {
+                            visible: !page.slim
                             id: thicknessSlider
                             label: page.cfg.position === "left" || page.cfg.position === "right" ? "Extra dock width" : "Extra dock height"
                             unit: " px"
@@ -440,7 +455,7 @@ FloatingWindow {
                         }
                         SettingsRange {
                             id: roundingSlider
-                            label: page.dockLayout === "islands" ? "Widget panel rounding" : "Corner rounding"
+                            label: !page.adjustableShape ? "Widget panel rounding" : "Corner rounding"
                             unit: " px"
                             setting: "dockRounding"
                             savedValue: page.dockRounding
@@ -457,13 +472,13 @@ FloatingWindow {
                             from: 0; to: 100; stepSize: 1
                         }
                         SettingsToggle {
-                            visible: page.dockLayout !== "islands"
+                            visible: page.adjustableShape
                             text: "Depth effect"
                             checked: page.cfg.dockDepth === true
                             onClicked: page.edited("dockDepth", checked)
                         }
                         SettingsToggle {
-                            visible: page.dockLayout !== "islands" && page.finish === "classic"
+                            visible: page.supportsFinish && page.finish === "classic"
                             text: "Translucent background"
                             checked: page.cfg.glass ?? true
                             onClicked: page.edited("glass", checked)
@@ -473,11 +488,13 @@ FloatingWindow {
                             Layout.fillWidth: true
                             spacing: 1
                             SettingsToggle {
+                                visible: !page.slim
                                 text: "Magnify icons on hover"
                                 checked: page.cfg.zoom ?? true
                                 onClicked: page.edited("zoom", checked)
                             }
                             SettingsToggle {
+                                visible: !page.slim
                                 text: "Animate app launches"
                                 checked: page.cfg.launchAnimation ?? true
                                 onClicked: page.edited("launchAnimation", checked)
@@ -500,7 +517,7 @@ FloatingWindow {
                             onClicked: page.edited("auto", checked)
                         }
                         SettingsToggle {
-                            text: "Show running app indicators"
+                            text: "Show app window indicators"
                             checked: page.cfg.indicators ?? true
                             onClicked: page.edited("indicators", checked)
                         }

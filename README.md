@@ -14,6 +14,19 @@ ln -sfn ~/.config/omarchy/plugins/marcelomaia.orla/orla ~/.local/bin/orla
 
 When the plugin loads, it turns off Omarchy's own dock and registers Orla's Hyprland layer rules. After editing its files, reload it with `omarchy-shell shell reloadPlugins`. Its IPC targets are `orla-overview` and `orla-settings`, reached through `omarchy-shell`. To go back to Omarchy's dock, run `omarchy plugin disable marcelomaia.orla` and `omarchy plugin enable omarchy.dock`.
 
+## Dock updates and optional native sampler
+
+The dock listens for Hyprland events and uses its local request socket for read-only queries, falling back to hyprctl. The regular `orla watch` command still emits complete snapshots. With `orla watch --delta`, the first line is complete and each following line replaces only the listed top-level fields, including empty arrays and null values.
+
+The system monitor can use a small Rust sampler on Linux. From the plugin root, build it with the following commands. No Cargo dependencies are needed.
+
+```sh
+rustc --edition 2021 -O -C strip=symbols plugins/system-monitor/sampler.rs -o plugins/system-monitor/sampler-native
+omarchy-shell shell reloadPlugins
+```
+
+The executable is local and ignored by Git. Move it out of the plugin and reload to use Python again. Source-only installations automatically use Python. Both samplers use the same two-second interval, CPU sensor priorities and memory counters.
+
 ## Installation (standalone)
 
 Run these commands **as your regular user in an Omarchy graphical session**. Orla uses Hyprland's Lua configuration and a systemd user service. The tested setup is Omarchy 4.5, Hyprland 0.56.2, and Quickshell 0.3.2 with Qt 6. It also requires Git, Python 3 with PyGObject (`python-gobject` on Arch), Zenity, and GIO. The installer checks for the commands it needs.
@@ -44,7 +57,7 @@ Enabling Orla starts it for the current session and future logins. If the native
 
 The gear menu opens **Dock settings**, where you can change the position, icon size, hover magnification, auto-hide behavior, and quick-access folders. Under **Appearance**, use **Extra dock height** (or **Extra dock width** for a side dock) to add up to 40 px of space around the icons and widgets. The menu also provides access to the trash. A fullscreen window hides Orla on its monitor.
 
-Open **Appearance** to choose **Bar**, **Islands**, or **3D Shelf**. Bar and 3D Shelf support Classic, Glass, Paper, and Neon finishes, and a configurable corner radius that also applies to widget panels. **Fill screen edge** stretches Bar or 3D Shelf across the screen edge while keeping the icons centered. Enable **Depth effect** to give the dock a visible side face. Glass lets more of the background show through. On smaller displays, Orla compacts widgets and reduces icon size. The **+N** button gives you access to items that do not fit. Drag the divider between apps and folders away from the screen edge to increase the icon size, or towards the edge to decrease it.
+Open **Appearance** to choose **Bar**, **Islands**, **3D Shelf**, **Notch**, **Omarchy**, or **Slim**. Slim follows the system bar height (minimum 22 px) and shows built-in widgets as monochrome icons. In Slim, choose **Window indicator** under **Appearance** to show a **Line**, **Dot**, or **Pill** above running apps. On side docks the indicator faces the workspace. The focused app uses the active color. An open widget uses the theme accent. A short line shows ongoing activity, such as a connected VPN or music playback. Counts show items in each widget, and urgent items use the bar’s alert color. Omarchy uses the system bar’s background, launcher glyph, and active color. A longer line marks the focused app. Notch curves into a thin strip along the bottom, left, or right edge of the screen. Bar, Notch, and 3D Shelf support Classic, Glass, Paper, and Neon finishes. Bar and 3D Shelf have a configurable corner radius that also applies to widget panels. **Fill screen edge** stretches Bar or 3D Shelf across the screen edge while keeping the icons centered. Enable **Depth effect** to give the dock a visible side face. Glass lets more of the background show through. On smaller displays, Orla compacts widgets and reduces icon size. The **+N** button gives you access to items that do not fit. Drag the divider between apps and folders away from the screen edge to increase the icon size, or towards the edge to decrease it.
 
 Orla can show folders as stacks, up to three recently closed apps, and separate previews for minimized windows. Click a stack to sort and browse files, or click a minimized preview to restore the window. Compatible apps can show up to five documents from the desktop's recent-files history.
 
@@ -66,13 +79,19 @@ Orla ships with Docker Manager, Media Player, GitHub Activity, Claude and Codex 
 
 Enable **Clock & Calendar** in **Settings → Widgets** to show the local time and date in the dock. Click the clock to browse months in the calendar or return to today.
 
+### GitHub comments
+
+Each pull request shows its comment count when it has comments. The dock badge counts your open PRs with comments to check. Orla lists these first under **My pull requests** and highlights them. Open a PR from that list to clear its highlight. It returns when the comment total changes and remains above zero. The badge takes priority over push suggestions.
+
+Orla remembers the last count you opened per account on this machine. The first check includes existing comments, including your own. Opening a PR elsewhere does not clear the badge. Use **Refresh** for an immediate check.
+
 ### File Tray
 
 Drop local files on the tray icon or in its open panel. The count is shared across monitors and workspaces. Drag the tray icon to pass the last item to another app, or open the tray and drag a specific item. **×** removes the reference from the tray. The tray clears when Orla restarts.
 
 ### Media Player
 
-The player shows the current track and playback controls from an MPRIS-compatible app. Right-click the widget to switch between the full player and the icon. In icon mode, hover to show the controls.
+The player shows the current track and playback controls from an MPRIS-compatible app. Right-click the widget to switch between the full player and the icon. In icon mode, including Slim, hover or left-click to show the controls.
 
 ### Docker Manager
 

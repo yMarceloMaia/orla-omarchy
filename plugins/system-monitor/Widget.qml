@@ -12,8 +12,9 @@ ToolButton {
 
     readonly property var sample: host.service?.sample ?? null
     readonly property bool manualIconOnly: host.preference("iconOnly", false)
-    readonly property int dockExtraWidth: !manualIconOnly && host.preferredEdge >= 40 ? 136 : 0
-    readonly property bool compact: manualIconOnly || host.compact || host.vertical || host.edge < 40
+    readonly property int dockExtraWidth: !manualIconOnly && !host.vertical ? 136 : 0
+    readonly property bool compact: manualIconOnly || host.compact || host.vertical
+    readonly property bool small: host.edge < 36
     readonly property bool keepOpen: details.visible
     readonly property color surface: host.background
     readonly property color muted: Qt.alpha(host.ink, 0.7)
@@ -30,7 +31,7 @@ ToolButton {
     implicitWidth: compact ? host.edge : host.edge + dockExtraWidth
     implicitHeight: host.edge
     horizontalPadding: compact ? 3 : 8
-    verticalPadding: compact ? 3 : 4
+    verticalPadding: compact ? 3 : Math.min(4, Math.max(1, (host.edge - 32) / 2))
     onClicked: details.visible = !details.visible
 
     TapHandler {
@@ -130,11 +131,12 @@ ToolButton {
                         Layout.fillWidth: true
                         textFormat: Text.PlainText
                         text: summary.index === 3 ? summary.reading.value.replace("°C", "°") : summary.reading.value
-                        font.pixelSize: 13
+                        font.pixelSize: widget.small ? 11 : 13
                         font.weight: Font.DemiBold
                         color: summary.index === 3 && widget.sample?.temperature ? widget.temperatureInk : widget.host.ink
                     }
                     Item {
+                        visible: !widget.small
                         Layout.fillWidth: true
                         Layout.preferredHeight: 3
                         MeterTrack {

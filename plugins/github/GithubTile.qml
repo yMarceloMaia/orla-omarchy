@@ -29,6 +29,9 @@ ToolButton {
     property real glassOpacity: 0.5
     property real panelRadius: 12
     property var pushSuggestions: []
+    property var pendingRows: []
+    readonly property int commentCount: pendingRows.length
+    signal visited(var pr)
     readonly property bool opened: popup.visible
     readonly property bool light: surface.hslLightness > 0.5
     readonly property color tone: light ? "#1a7f37" : "#56d364"
@@ -37,7 +40,7 @@ ToolButton {
     width: vertical || compact ? edge : edge + 105
     height: edge
     padding: 6
-    Accessible.name: "GitHub Activity"
+    Accessible.name: "GitHub Activity" + (commentCount ? ", " + commentCount + " pull requests with comments" : "")
     onClicked: popup.visible = !popup.visible
     background: TileFace {
         ink: tile.ink
@@ -67,15 +70,23 @@ ToolButton {
     }
     Rectangle {
         parent: tile
-        visible: tile.pushSuggestions.length > 0
+        visible: tile.pushSuggestions.length > 0 || tile.commentCount > 0
         x: tile.width - width - 4
         y: 4
         z: 2
-        width: 8
-        height: width
-        radius: width / 2
-        color: tile.ink
+        width: tile.commentCount ? Math.max(16, badge.implicitWidth + 7) : 8
+        height: tile.commentCount ? 16 : 8
+        radius: height / 2
+        color: tile.commentCount ? tile.tone : tile.ink
         border.color: tile.surface
+        Text {
+            id: badge
+            anchors.centerIn: parent
+            text: tile.commentCount || ""
+            color: tile.surface
+            font.pixelSize: 10
+            font.bold: true
+        }
     }
     PopupWindow {
         id: popup
@@ -88,7 +99,7 @@ ToolButton {
         property bool reviews: true
         readonly property var group: reviews ? tile.data.reviews : tile.data.authored
         onVisibleChanged: if (visible)
-            reviews = !!tile.data.reviews?.count || !tile.data.authored?.count
+            reviews = !tile.commentCount && (!!tile.data.reviews?.count || !tile.data.authored?.count)
         onReviewsChanged: list.positionViewAtBeginning()
         implicitWidth: Math.min(470, tile.maxPanelWidth)
         implicitHeight: Math.min(450, tile.maxPanelHeight)
@@ -196,20 +207,25 @@ ToolButton {
                 id: list
                 Layout.fillWidth: true; Layout.fillHeight: true
                 clip: true
-                model: popup.group?.rows || []
+                model: popup.reviews || !tile.commentCount ? popup.group?.rows || []
+                    : tile.pendingRows.concat(popup.group.rows.filter(pr => !tile.pendingRows.some(item => item.id === pr.id)))
                 ScrollBar.vertical: ScrollBar {}
                 delegate: ToolButton {
                     HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                     required property var modelData
                     width: list.width
-                    onClicked: Qt.openUrlExternally(modelData.url)
+                    readonly property bool hasPendingComments: !popup.reviews && tile.pendingRows.some(pr => pr.id === modelData.id)
+                    onClicked: {
+                        if (Qt.openUrlExternally(modelData.url) && !popup.reviews)
+                            tile.visited(modelData);
+                    }
                     id: row
                     ToolTip.visible: branches.truncated && (hovered || visualFocus)
                     ToolTip.text: branches.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
                     ToolTip.delay: 500
                     padding: 8
                     background: Rectangle {
-                        color: row.hovered ? Qt.alpha(tile.ink, 0.045) : "transparent"
+                        color: row.hasPendingComments ? Qt.alpha(tile.tone, row.hovered ? 0.16 : 0.09) : row.hovered ? Qt.alpha(tile.ink, 0.045) : "transparent"
                         radius: 8
                         border.width: row.visualFocus ? 1.5 : 0
                         border.color: tile.tone
@@ -245,6 +261,13 @@ ToolButton {
                                 text: row.modelData.repo + " #" + row.modelData.number
                                 textFormat: Text.PlainText; elide: Text.ElideMiddle
                                 color: Qt.alpha(tile.ink, 0.72); font.pixelSize: 11
+                            }
+                            Text {
+                                visible: row.modelData.comments > 0
+                                text: row.modelData.comments === 1 ? "1 comment" : row.modelData.comments + " comments"
+                                color: row.hasPendingComments ? tile.tone : tile.muted
+                                font.pixelSize: 11
+                                font.bold: row.hasPendingComments
                             }
                             Rectangle {
                                 width: 7; height: 7; radius: 4

@@ -14,6 +14,10 @@ PanelWindow {
     required property color surface
     required property color ink
     required property color accent
+    // The dim wash behind the card: the theme's menu scrim, as Omarchy's menu draws it.
+    property color scrim: Qt.alpha(surface, 0.5)
+    property bool motion: true
+    property int selectionWorkspace: workspace
     signal selected(string address)
     signal dismissed
     signal workspaceRequested(int id)
@@ -29,8 +33,11 @@ PanelWindow {
     readonly property int cardHeight: Math.min(190, Math.round(cardWidth * 0.58)) + 85
     readonly property int rows: Math.ceil(windows.length / columns)
     readonly property var selectedWindow: windows[grid.currentIndex]
-    implicitWidth: Math.min(screen.width - 24, Math.max(390, columns * cardWidth + 36))
-    implicitHeight: Math.min(screen.height - 32, Math.ceil(contentLayout.implicitHeight + navigation.anchors.topMargin + navigation.anchors.bottomMargin))
+    // The window covers the screen, so the scrim can dim (and Hyprland blur) everything behind the card.
+    anchors.left: true
+    anchors.right: true
+    anchors.top: true
+    anchors.bottom: true
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "orla-window-overview"
@@ -49,7 +56,25 @@ PanelWindow {
             workspaceRequested(next.id);
     }
 
+    // Steps the selection, wrapping around at either end like an Alt+Tab switcher.
+    function step(delta) {
+        syncWorkspaceSelection();
+        if (!grid.count)
+            return;
+        grid.currentIndex = ((grid.currentIndex < 0 ? 0 : grid.currentIndex) + delta % grid.count + grid.count) % grid.count;
+        grid.positionViewAtIndex(grid.currentIndex, GridView.Contain);
+    }
+
+    function chooseCurrent() {
+        syncWorkspaceSelection();
+        if (selectedWindow)
+            selected(selectedWindow.address);
+        else
+            dismissed();
+    }
+
     function resetSelection() {
+        selectionWorkspace = workspace;
         grid.forceLayout();
         const index = windows.findIndex(window => window.address === activeAddress);
         grid.currentIndex = windows.length ? Math.max(0, index) : -1;
@@ -58,7 +83,12 @@ PanelWindow {
             grid.positionViewAtIndex(grid.currentIndex, GridView.Contain);
     }
 
-    onWorkspaceChanged: Qt.callLater(resetSelection)
+    function syncWorkspaceSelection() {
+        if (selectionWorkspace !== workspace)
+            resetSelection();
+    }
+
+    onWorkspaceChanged: Qt.callLater(syncWorkspaceSelection)
 
     component Caption: Label {
         color: overview.ink
@@ -85,6 +115,45 @@ PanelWindow {
     }
 
     Rectangle {
+        id: scrimFill
+        anchors.fill: parent
+        color: overview.scrim
+        opacity: 0
+        Component.onCompleted: opacity = 1
+        Behavior on opacity {
+            enabled: overview.motion
+            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+        }
+    }
+    // A click outside the card closes it, as in Omarchy's menu.
+    MouseArea {
+        anchors.fill: parent
+        onClicked: overview.dismissed()
+    }
+
+    Item {
+        anchors.centerIn: parent
+        width: Math.min(overview.screen.width - 24, Math.max(390, overview.columns * overview.cardWidth + 36))
+        height: Math.min(overview.screen.height - 32, Math.ceil(contentLayout.implicitHeight + navigation.anchors.topMargin + navigation.anchors.bottomMargin))
+        opacity: 0
+        scale: overview.motion ? 0.97 : 1
+        Component.onCompleted: {
+            opacity = 1;
+            scale = 1;
+        }
+        Behavior on opacity {
+            enabled: overview.motion
+            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+        }
+        Behavior on scale {
+            enabled: overview.motion
+            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        }
+        // Swallows clicks on the card's own background, so only the scrim dismisses.
+        MouseArea {
+            anchors.fill: parent
+        }
+    Rectangle {
         anchors.fill: parent
         radius: 19
         color: overview.surface
@@ -109,6 +178,11 @@ PanelWindow {
         Keys.onUpPressed: overview.stepWorkspace(-1)
         Keys.onDownPressed: overview.stepWorkspace(1)
         Keys.onPressed: event => {
+            if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                overview.step(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier) ? -1 : 1);
+                event.accepted = true;
+                return;
+            }
             if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
                 grid.currentIndex = event.key === Qt.Key_Home ? 0 : grid.count - 1;
                 event.accepted = true;
@@ -309,5 +383,6 @@ PanelWindow {
                 }
             }
         }
+    }
     }
 }

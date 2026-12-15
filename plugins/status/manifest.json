@@ -1,0 +1,17 @@
+{
+  "apiVersion": 1,
+  "id": "orla.status",
+  "name": "Status Center",
+  "widget": "Widget.qml",
+  "service": "Service.qml",
+  "setting": "plugin.orla.status.enabled",
+  "defaultEnabled": false,
+  "order": 5,
+  "options": [
+    {
+      "key": "plugin.orla.status.config.replaceTopBar",
+      "label": "Replace Omarchy's top bar with the status center",
+      "defaultOn": false
+    }
+  ]
+}
