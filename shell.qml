@@ -15,11 +15,10 @@ Item {
     id: root
     // The CLI bundled with the plugin, not whichever `orla` is on PATH.
     readonly property string helper: decodeURIComponent(Qt.resolvedUrl("orla").toString().replace(/^file:\/\//, ""))
-    // Injected by the Omarchy shell: its plugin API (with a bar's rights, as Orla is also a bar option)
-    // and the registry of bar widgets, for the status center.
+    // Omarchy injects a scoped plugin API and a public snapshot of the bar widgets.
     property var shell: null
     property var barWidgetRegistry: null
-    // Before anything shows: hide Omarchy's own dock and register Orla's Hyprland layer rules.
+    // Register layer rules without changing the user's dock or bar preferences.
     Component.onCompleted: Quickshell.execDetached([helper, "plugin-start"])
     // Independent notifications keep unrelated bindings stable on focus/title changes.
     readonly property QtObject state: QtObject {
@@ -750,7 +749,7 @@ Item {
                 x: Math.round((panel.width - width) / 2)
                 y: Math.round((panel.height - height) / 2)
             }
-            // Glass blur comes from Hyprland's layer rule for orla-* surfaces (see `orla run-shell`): it blurs wherever
+            // Glass blur comes from Hyprland's layer rule for orla-* surfaces (see `orla plugin-start`): it blurs wherever
             // the dock draws, which also holds on rotated monitors, where an app-requested blur region lands misplaced.
             HoverHandler {
                 id: hover

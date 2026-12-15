@@ -1,205 +1,373 @@
 # Orla
 
-Orla is a per-workspace dock for Omarchy and Hyprland, inspired by the [Grassfield dock](https://github.com/grassfieldhq/grassfield). This edition runs as a service plugin of the Omarchy shell, inside its Quickshell process, and shows the apps on each monitor's current workspace. Pin and reorder apps, preview their windows, and minimize or restore them from the dock.
+![Orla settings with the Notch layout selected and the running dock along the bottom of the screen](preview.png)
 
-## Omarchy shell plugin
+Orla shows the apps on **each monitor’s active workspace**. Pin the apps you
+always want nearby, hover to preview windows, and restore minimized windows
+without leaving the dock.
 
-This repository is Orla packaged as the Omarchy shell plugin `marcelomaia.orla`. The standalone edition, with its own Quickshell process and systemd unit, lives at [yMarceloMaia/Orla](https://github.com/yMarceloMaia/Orla). Run one or the other, not both.
+[Install](#install) · [Layouts](#layouts) · [Widgets](#widgets) · [Privacy](#privacy-and-permissions) · [Update](#update) · [Remove](#remove)
+
+## What’s new in 1.1.0
+
+- **Desktop preferences** stay intact on startup. Choose whether to hide
+  the built-in dock or replace the top bar with Status Center.
+- **Notch, Omarchy and Slim** join the original three layouts. Slim tracks
+  the system bar size and shows widget activity, counts and alerts.
+- **Quick Notes, ClickUp and Status Center** bring notes, assigned tasks
+  and desktop controls into the dock.
+- **Window and PR indicators** mark minimized windows and pull requests
+  with comments to check. The overview also supports keyboard navigation.
+- **System Monitor** can use a native Rust sampler. Existing installations
+  continue to work with Python.
+
+## Install
+
+Orla runs inside the Omarchy shell as a service plugin. Use an Omarchy
+graphical session with Hyprland, Quickshell, Git and Python 3.11 or newer.
+The plugin was checked on Omarchy 4.6.1. File drops and recent documents
+use PyGObject and GIO. Folder selection and confirmation dialogs use Zenity.
+
+If you use the [standalone edition](https://github.com/yMarceloMaia/Orla),
+disable it first. The two editions share preferences. This plugin needs
+neither the standalone installer nor a separate systemd service.
+
+Run as your regular user. Orla registers Hyprland layer rules for its
+windows and leaves the built-in dock as configured.
 
 ```bash
-git clone https://github.com/yMarceloMaia/orla-omarchy ~/.config/omarchy/plugins/marcelomaia.orla
-omarchy plugin enable marcelomaia.orla
-ln -sfn ~/.config/omarchy/plugins/marcelomaia.orla/orla ~/.local/bin/orla
+omarchy plugin add https://github.com/yMarceloMaia/orla-omarchy.git --enable
 ```
 
-When the plugin loads, it turns off Omarchy's own dock and registers Orla's Hyprland layer rules. After editing its files, reload it with `omarchy-shell shell reloadPlugins`. Its IPC targets are `orla-overview` and `orla-settings`, reached through `omarchy-shell`. To go back to Omarchy's dock, run `omarchy plugin disable marcelomaia.orla` and `omarchy plugin enable omarchy.dock`.
+If both docks appear and you want to use only Orla, run
+`omarchy plugin disable omarchy.dock`. To bring the built-in dock back,
+run `omarchy plugin enable omarchy.dock`.
 
-## Dock updates and optional native sampler
+Move the pointer to the bottom edge of your screen. Open the settings icon
+at the end of the dock and choose **Dock settings…**. You can also open
+settings directly.
 
-The dock listens for Hyprland events and uses its local request socket for read-only queries, falling back to hyprctl. The regular `orla watch` command still emits complete snapshots. With `orla watch --delta`, the first line is complete and each following line replaces only the listed top-level fields, including empty arrays and null values.
+```bash
+omarchy-shell orla-settings open
+```
 
-The system monitor can use a small Rust sampler on Linux. From the plugin root, build it with the following commands. No Cargo dependencies are needed.
+The examples below use `$ORLA` for the bundled command. Set it once in
+each terminal where you use these examples.
 
-```sh
+```bash
+ORLA="$HOME/.config/omarchy/plugins/marcelomaia.orla/orla"
+```
+
+## Layouts
+
+Choose **Appearance → Layout**. The live preview shows your changes.
+All six layouts work on the left, bottom and right edges.
+
+### Bar
+
+A floating background wraps the icons. Adjust the corners or extend it across the edge.
+
+![Orla running in the Bar layout](docs/layouts/bar.png)
+
+### Islands
+
+Icons sit directly on the wallpaper, with individual controls for widgets.
+
+![Orla running in the Islands layout](docs/layouts/islands.png)
+
+### 3D Shelf
+
+A perspective shelf sits underneath the icons. Enable **Depth effect** for a raised front edge.
+
+![Orla running in the 3D Shelf layout](docs/layouts/shelf.png)
+
+### Notch
+
+Curved ends join the dock to a thin strip along the screen edge.
+
+![Orla running in the Notch layout](docs/layouts/notch.png)
+
+### Omarchy
+
+A full-width or full-height strip uses the system bar’s colors and launcher symbol.
+
+![Orla running in the Omarchy layout](docs/layouts/omarchy.png)
+
+### Slim
+
+Matches the system bar’s thickness, with a 22 px minimum. Monochrome widget icons open full panels.
+
+![Orla running in the Slim layout](docs/layouts/slim.png)
+
+### Appearance options
+
+**Bar**, **3D Shelf** and **Notch** support Classic, Glass, Paper and Neon.
+For Glass, adjust transparency under **Appearance**. Background blur depends
+on the compositor. Bar and 3D Shelf also support **Fill screen edge**.
+
+In **Slim**, choose **Line**, **Dot** or **Pill** under **Window indicator**.
+The mark faces the workspace. Its color identifies the focused app.
+An open widget uses the theme accent. A short line shows ongoing activity,
+such as VPN connectivity or media playback. Closing a panel clears its
+highlight. Counts and alerts can remain until the underlying state changes.
+
+## Using the dock
+
+| Action | Result |
+| --- | --- |
+| Click an app | Launch or focus it. Click its only focused window again to minimize it. With several windows, restore a minimized one first, then cycle through visible windows. |
+| Hover over an app with multiple windows | Preview the windows. Click a preview to focus or restore it. |
+| Right-click an app | Pin or unpin it, manage individual windows or open recent documents in supported apps. |
+| Middle-click an app | Request a new window. Single-instance apps may reuse a window. |
+| Drag an icon or widget | Reorder it within its section. Use the top grip to move File Tray. |
+| Drop files onto an app | Open them if the app accepts the file types. An outline indicates support. |
+| Drag the divider away from the screen edge | Enlarge the icons. Drag toward the edge to shrink them. Slim follows the system bar size instead. |
+
+Use **Windows** to control auto-hide, recently closed apps and minimized
+windows. **Folders** adds quick-access stacks. On narrow displays, Orla
+compacts widgets and places overflow items under **+N**. A fullscreen window
+hides the dock on its monitor.
+
+### Window overview and recovery
+
+Run `"$ORLA" overview` to see windows on the focused monitor. Use **↑ / ↓**
+to change workspace, **← / →** to choose a window, **Enter** to focus or
+restore it, and **Esc** to close the overview.
+
+To assign a free shortcut, add a binding to `~/.config/hypr/bindings.lua`.
+
+```lua
+o.rebind("SUPER + ALT + D", "Orla window overview", "~/.config/omarchy/plugins/marcelomaia.orla/orla overview")
+```
+
+Orla keeps minimized windows open in a special workspace. Use **Windows →
+Restore all minimized windows** or run `"$ORLA" recover`. For manual access,
+`"$ORLA" rescue` toggles that workspace.
+
+## Widgets
+
+Open **Dock settings → Widgets**. A fresh installation enables **File Tray**
+and **Media Player**. The other twelve widgets are optional.
+
+| Widget | What it does |
+| --- | --- |
+| File Tray | Drop local files here, then drag them to another app. Removing a reference leaves the file intact. The tray clears on reload. |
+| Media Player | Control an MPRIS player. Right-click to switch to icon mode, then hover or click to reveal controls. |
+| Clock & Calendar | Show local time and browse months. |
+| Quick Notes | Write and pin notes. Deleted notes remain recoverable for 30 days. |
+| Reminders | Track tasks and receive timed desktop alerts through `notify-send` while the widget is running. |
+| Status Center | Open compatible Omarchy bar controls in a panel. Bind `omarchy-shell orla-status toggle` to a shortcut if desired. |
+| System Monitor | Inspect CPU, RAM, swap and available temperature sensors. Python works out of the box. [Rust is optional](#optional-rust-sampler). |
+| [GitHub Activity](#github-activity) | Review contributions, pull requests, comments and checks using GitHub CLI. |
+| [ClickUp](#clickup) | Browse assigned open tasks and subtasks, search them or open the workspace inbox. |
+| [Claude and Codex Usage](#claude-and-codex-usage) | Check usage limits for locally signed-in CLI accounts. |
+| [Docker Manager](#docker-manager) | Inspect containers, Compose groups, resource use, ports, logs and health checks. |
+| [VPN Manager](#vpn-manager) | Connect to OpenVPN 3 profiles and inspect connection status. |
+| [Project Commands](projects/README.md) | Run trusted project commands, follow logs and inspect ports. |
+| [Project Resources](projects/README.md) | Track processes, CPU, memory and disk activity by project. |
+
+### GitHub Activity
+
+Install GitHub CLI and run `gh auth login --hostname github.com`. The badge
+counts your open pull requests with comments to check. Open a highlighted
+PR under **My pull requests** to acknowledge its current count. A change to
+a positive count brings the highlight back. The first check includes existing
+comments, including your own. Opening a PR elsewhere leaves the badge unchanged.
+
+Orla checks the local Git history of registered projects and its own checkout
+for recent pushes. **Open PR** opens GitHub’s comparison form. Pending comments
+take priority over push suggestions.
+
+To exclude an organization from PRs, notifications and the contribution
+calendar, run `"$ORLA" set githubExcludedOrg '"example-org"'`, then click
+**Refresh**. Clear it with `"$ORLA" set githubExcludedOrg '""'`.
+
+### ClickUp
+
+Create a personal token in ClickUp. Run the setup command in a terminal,
+enter the numeric workspace ID from the ClickUp URL and paste the token at
+the hidden prompt. Enable the widget or refresh it after setup.
+
+```bash
+python3 "$HOME/.config/omarchy/plugins/marcelomaia.orla/plugins/clickup/clickup.py" setup
+```
+
+The widget queries ClickUp when enabled, on panel open and on refresh.
+Run setup again to change the workspace or token.
+[Instruções em português](plugins/clickup/README.md).
+
+### Claude and Codex Usage
+
+Sign in with `claude auth login` or `codex login`. Orla uses the local Claude
+OAuth credential to query Anthropic’s usage API. For Codex it requests
+`account/rateLimits/read` through the local `codex app-server`.
+
+For an additional Claude profile, use a separate directory and refresh the panel.
+
+```bash
+CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude auth login
+"$ORLA" set extraClaudeProfile '{"name":"Work","directory":"~/.claude-work"}'
+```
+
+Run `"$ORLA" set extraClaudeProfile null` to remove the profile from Orla.
+The CLI remains signed in.
+
+### Docker Manager
+
+The widget uses the Docker CLI and the context available to the Omarchy shell.
+Containers are grouped by Compose project. Open a container for controls,
+health checks and published ports. Shells and live logs use `xdg-terminal-exec`.
+Interactive shells require `sh` in the container.
+
+If local Docker access requires authentication, **Install authentication
+helper** copies the Python helper to a root-owned executable. Review the
+[helper source](plugins/docker/manager.py) before authorizing installation.
+**Unlock Docker** uses Polkit. The read session lasts up to ten minutes and
+ends when the last panel closes. Control actions, health checks, shell access
+and logs require separate authorization. Terminals can outlive the panel.
+
+If you installed this helper, update it separately after reviewing changes.
+
+```bash
+sudo install -o root -g root -m 0755 -- \
+  "$HOME/.config/omarchy/plugins/marcelomaia.orla/plugins/docker/manager.py" \
+  /usr/local/lib/orla-docker-manager
+```
+
+### VPN Manager
+
+Install [OpenVPN 3 Linux](https://github.com/OpenVPN/openvpn3-linux).
+Use **Add profile…** for a trusted `.ovpn` or `.conf` file. **Connect**
+shows progress and live logs. Browser authentication and interactive terminal
+sign-in are available for profiles that require them.
+
+In-panel username and password entry requires the OpenVPN 3 Python bindings.
+**Remember this login** requires `secret-tool` and a Secret Service provider.
+Use **Manage → Forget saved login** to remove saved credentials.
+
+Closing Orla leaves VPN sessions connected. Removing a profile leaves its
+source file intact. For multiple sessions using the same path, inspect
+`openvpn3 sessions-list` before disconnecting.
+
+## Privacy and permissions
+
+Orla runs inside the Omarchy shell with your user account’s access.
+It reads Hyprland window titles, workspaces and monitor state. Window previews
+can show private content. Recent documents, reminder text and GitHub
+notifications may also be visible during screen sharing.
+
+| Data | Storage or access |
+| --- | --- |
+| Preferences, pins and folder paths | `~/.config/orla/settings.json` |
+| Quick Notes and Reminders | Local JSON files in `$XDG_STATE_HOME/orla/`, normally `~/.local/state/orla/`. They contain plain text. |
+| ClickUp | The token is stored in a private **plain-text** file, `clickup-token`, beside `clickup-workspace` under `$XDG_CONFIG_HOME/orla/` (normally `~/.config/orla/`). The token authenticates requests to ClickUp. |
+| GitHub | The active `gh` account determines repository access. Comment acknowledgments are stored locally per account in Quickshell state. |
+| VPN | Profile names and paths live in `~/.config/orla/vpn.json`. Optional saved logins use the system keyring. |
+| Projects | The registry and run history live under `$XDG_STATE_HOME/orla/projects/`. Commands run as your user in transient systemd units. Review scripts before running them. |
+
+Enable only the integrations you use. Review third-party widget code before
+placing it in `~/.config/orla/plugins/`. Keep tokens, private project names
+and screenshots of personal data out of bug reports.
+
+## Update
+
+```bash
+omarchy plugin update marcelomaia.orla
+```
+
+Earlier versions could disable the built-in dock. Updating preserves that
+choice. Run `omarchy plugin enable omarchy.dock` to bring it back.
+
+Omarchy fetches and validates the plugin, then reloads it. Rebuild the optional
+Rust sampler if its source changed. If you installed the Docker helper,
+review the [separate helper update](#docker-manager).
+
+If an older checkout cannot fast-forward, first check for local edits with
+`git -C ~/.config/omarchy/plugins/marcelomaia.orla status`. Back up any edits
+and local commits outside the plugin directory. For a checkout that predates
+the repository history change, follow [Remove](#remove) and [Install](#install)
+to get a fresh copy. Keep the configuration and state directories.
+
+## Remove
+
+Restore minimized windows first. If Status Center replaces your top bar,
+turn off **Replace Omarchy's top bar with the status center** before disabling
+the plugin. Back up any edits inside the checkout. Omarchy deletes the Git
+checkout when removing the plugin.
+
+```bash
+"$HOME/.config/omarchy/plugins/marcelomaia.orla/orla" recover
+omarchy plugin disable marcelomaia.orla
+omarchy plugin remove marcelomaia.orla
+```
+
+To use the built-in dock again, run `omarchy plugin enable omarchy.dock`.
+If you only want to pause Orla, disable it and later run
+`omarchy plugin enable marcelomaia.orla`.
+
+Removal leaves your configuration, notes, project history, keyring entries
+and external accounts intact. Revoke unused tokens at the provider. If you
+installed the optional Docker helper, remove it with
+`sudo rm -- /usr/local/lib/orla-docker-manager`. Remove any custom keybindings
+or CLI symlinks you created for Orla.
+
+## Troubleshooting
+
+- **Top bar missing** — Turn off **Replace Omarchy's top bar with the
+  status center** in the widget settings. Disabling Status Center also
+  restores the bar if Orla hid it in 1.1.0 or later. If the bar was already
+  hidden before the update, run `omarchy toggle bar off` to show it.
+- **Dock hidden** — Move the pointer to the configured edge and leave
+  fullscreen mode. Check **Windows → Auto-hide the dock**.
+- **Missing widget** — Enable it in **Widgets** and check that its CLI tools
+  are available to the Omarchy shell. Try **Refresh** after signing in.
+- **Settings or layout changes missing** — Run `omarchy-shell shell reloadPlugins`.
+  If the shell still displays cached QML, `omarchy restart shell` restarts the
+  entire desktop shell, including the bar and other plugins.
+- **Missing window** — Use `"$ORLA" recover` before removing or reinstalling.
+
+```bash
+omarchy plugin validate "$HOME/.config/omarchy/plugins/marcelomaia.orla"
+omarchy plugin list --json
+journalctl --user -b -t omarchy-shell -n 50 --no-pager
+```
+
+## Development
+
+See the [widget API](PLUGINS.md) and the [project widgets guide](projects/README.md).
+Orla listens for Hyprland events and uses the local request socket for
+read-only queries, falling back to `hyprctl`. `"$ORLA" watch` emits complete
+snapshots. With `--delta`, the first snapshot is complete and later updates
+replace only the listed top-level fields, including empty arrays and nulls.
+
+### Optional Rust sampler
+
+The System Monitor uses Python unless a local native executable is present.
+Build it from the plugin directory with `rustc`. No Cargo dependencies are required.
+
+```bash
+cd "$HOME/.config/omarchy/plugins/marcelomaia.orla"
 rustc --edition 2021 -O -C strip=symbols plugins/system-monitor/sampler.rs -o plugins/system-monitor/sampler-native
 omarchy-shell shell reloadPlugins
 ```
 
-The executable is local and ignored by Git. Move it out of the plugin and reload to use Python again. Source-only installations automatically use Python. Both samplers use the same two-second interval, CPU sensor priorities and memory counters.
-
-## Installation (standalone)
-
-Run these commands **as your regular user in an Omarchy graphical session**. Orla uses Hyprland's Lua configuration and a systemd user service. The tested setup is Omarchy 4.5, Hyprland 0.56.2, and Quickshell 0.3.2 with Qt 6. It also requires Git, Python 3 with PyGObject (`python-gobject` on Arch), Zenity, and GIO. The installer checks for the commands it needs.
-
-```bash
-git clone https://github.com/yMarceloMaia/Orla.git ~/.local/share/orla
-cd ~/.local/share/orla
-./install.sh
-~/.local/bin/orla enable
-```
-
-The installer links the command into `~/.local/bin`, the service into `~/.config/systemd/user`, and the launcher entry into `~/.local/share/applications`. Keep the checkout in place. The examples below assume `~/.local/bin` is on your PATH.
-
-Enabling Orla starts it for the current session and future logins. If the native Omarchy dock is active, Orla temporarily disables it and re-enables it on exit. Orla stores preferences in `~/.config/orla/settings.json`.
-
-## Using the dock
-
-| Gesture | Result |
-|---|---|
-| Click an app icon | Launches the app, focuses its window, or minimizes its only window if already focused. |
-| Click an app with several windows | Restores a minimized window first. When all are visible, cycles through them. |
-| Hover over an app with several windows | Shows previews. Click a preview to focus or restore its window. |
-| Right-click an app | Shows individual windows, minimize and restore actions, and pinning options. |
-| Drag files onto an app | An outline indicates that the app accepts the selected files. Drop them to open them in the app. |
-| Middle-click an app | Requests a new window. A three-finger tap also works when configured as a middle-click. Single-instance apps may reuse a window. |
-| Drag an app icon | Reorders it. Drop inside the dock to save or outside to cancel. |
-| Drag a widget | Reorders it within the widget section on every monitor. Use the grip at the top of File Tray to move the tray itself. |
-
-The gear menu opens **Dock settings**, where you can change the position, icon size, hover magnification, auto-hide behavior, and quick-access folders. Under **Appearance**, use **Extra dock height** (or **Extra dock width** for a side dock) to add up to 40 px of space around the icons and widgets. The menu also provides access to the trash. A fullscreen window hides Orla on its monitor.
-
-Open **Appearance** to choose **Bar**, **Islands**, **3D Shelf**, **Notch**, **Omarchy**, or **Slim**. Slim follows the system bar height (minimum 22 px) and shows built-in widgets as monochrome icons. In Slim, choose **Window indicator** under **Appearance** to show a **Line**, **Dot**, or **Pill** above running apps. On side docks the indicator faces the workspace. The focused app uses the active color. An open widget uses the theme accent. A short line shows ongoing activity, such as a connected VPN or music playback. Counts show items in each widget, and urgent items use the bar’s alert color. Omarchy uses the system bar’s background, launcher glyph, and active color. A longer line marks the focused app. Notch curves into a thin strip along the bottom, left, or right edge of the screen. Bar, Notch, and 3D Shelf support Classic, Glass, Paper, and Neon finishes. Bar and 3D Shelf have a configurable corner radius that also applies to widget panels. **Fill screen edge** stretches Bar or 3D Shelf across the screen edge while keeping the icons centered. Enable **Depth effect** to give the dock a visible side face. Glass lets more of the background show through. On smaller displays, Orla compacts widgets and reduces icon size. The **+N** button gives you access to items that do not fit. Drag the divider between apps and folders away from the screen edge to increase the icon size, or towards the edge to decrease it.
-
-Orla can show folders as stacks, up to three recently closed apps, and separate previews for minimized windows. Click a stack to sort and browse files, or click a minimized preview to restore the window. Compatible apps can show up to five documents from the desktop's recent-files history.
-
-### Window overview
-
-Run `orla overview` to toggle the overview for the active workspace on the focused monitor. Use **↑ / ↓** to browse workspaces and **← / →** to select a window, including minimized windows. Click a thumbnail or press **Enter** to focus or restore the selected window. **Esc** closes the overview.
-
-To bind it to **Super + Alt + D**, add this line to `~/.config/hypr/bindings.lua`.
-
-```lua
-o.rebind("SUPER + ALT + D", "Orla window overview", "~/.local/bin/orla overview")
-```
-
-## Plugins and widgets
-
-Orla ships with Docker Manager, Media Player, GitHub Activity, Claude and Codex Usage, File Tray, and the project widgets. See the [plugin API](PLUGINS.md) to install or build a plugin. See the [project widget guide](projects/README.md) for resource monitoring and project commands.
-
-### Clock & Calendar
-
-Enable **Clock & Calendar** in **Settings → Widgets** to show the local time and date in the dock. Click the clock to browse months in the calendar or return to today.
-
-### GitHub comments
-
-Each pull request shows its comment count when it has comments. The dock badge counts your open PRs with comments to check. Orla lists these first under **My pull requests** and highlights them. Open a PR from that list to clear its highlight. It returns when the comment total changes and remains above zero. The badge takes priority over push suggestions.
-
-Orla remembers the last count you opened per account on this machine. The first check includes existing comments, including your own. Opening a PR elsewhere does not clear the badge. Use **Refresh** for an immediate check.
-
-### File Tray
-
-Drop local files on the tray icon or in its open panel. The count is shared across monitors and workspaces. Drag the tray icon to pass the last item to another app, or open the tray and drag a specific item. **×** removes the reference from the tray. The tray clears when Orla restarts.
-
-### Media Player
-
-The player shows the current track and playback controls from an MPRIS-compatible app. Right-click the widget to switch between the full player and the icon. In icon mode, including Slim, hover or left-click to show the controls.
-
-### Docker Manager
-
-Enable **Docker Manager** in **Settings → Widgets**. It uses the `docker` CLI and the context available to the Orla user service. If the local engine requires authentication, click **Install authentication helper** once, then **Unlock Docker**. The system's Polkit dialog handles authentication. The installer copies `plugins/docker/manager.py` from your checkout into `/usr/local/lib/orla-docker-manager` as a root-owned executable. Use a trusted checkout when installing it.
-
-The unlocked session reads data from the local Docker engine for up to ten minutes and ends when the last panel closes. Control actions, health checks, shell access, and logs require separate authorization. Terminals opened for a shell or live logs have their own lifetime. To update the helper, run `sudo install -o root -g root -m 0755 -- plugins/docker/manager.py /usr/local/lib/orla-docker-manager` from the updated checkout. To remove it, run `sudo rm -- /usr/local/lib/orla-docker-manager`.
-
-Click the widget to browse containers grouped by Compose project and see CPU and memory metrics. Containers without the `com.docker.compose.project` label appear under **No Compose project**. Click or right-click a container for its controls, recent health checks, and published TCP ports. Published-port links use HTTPS for container port 443 and HTTP for other ports. Shell and live logs open in the default terminal via `xdg-terminal-exec`. Shell access requires `sh` in the container.
-
-### VPN Manager
-
-Install [OpenVPN 3 Linux](https://github.com/OpenVPN/openvpn3-linux), then enable **VPN Manager** in **Settings → Widgets**. Use **Add profile…** to select a trusted OpenVPN 3-compatible `.ovpn` or `.conf` file. The widget records only its path and display name in `~/.config/orla/vpn.json`. Removing a profile from the widget leaves the original file on disk.
-
-**Connect** opens a connection view with progress and live logs. OpenVPN 3 can open the browser for authentication. Use **Sign in** in the connection view if the browser needs to be opened again, or **Continue in terminal** if the profile requires interactive terminal credentials. The VPN session stays up when the dock closes.
-
-Profiles requesting a username and password can sign in from the widget when the OpenVPN 3 Python bindings are installed. Enable **Remember this login** to reuse a successful login. This requires `secret-tool` and a Secret Service provider such as GNOME Keyring. Use **Manage → Forget saved login** to remove a stored login. Profiles that need additional terminal prompts can continue there.
-
-The widget also detects sessions started directly with the same absolute file path. **Disconnect** stops the matching session, and **View connection** shows that session's new log entries and offers **Logs in terminal**. If multiple live sessions match the same file, use `openvpn3 sessions-list` to select the session you want to manage.
-
-### Optional integrations
-
-Enable the corresponding widget in **Settings → Widgets** after signing in to the required CLI. Executables need to be on the systemd user service's PATH.
-
-| Integration | Setup |
-|---|---|
-| GitHub | Install the GitHub CLI and run `gh auth login --hostname github.com`. Orla reads contributions, pull requests, and checks using the active account. Comment and merge conflict notifications display the repository and PR number. |
-| Claude | Run `claude auth login`. Orla reads the local OAuth credential from `~/.claude/.credentials.json` to query plan limits from Anthropic's API. |
-| Codex | Run `codex login` with the account you want to monitor. Orla queries the local CLI through `codex app-server` and `account/rateLimits/read`. |
-
-On another computer, sign in with the accounts you want to use there.
-
-After a local push from a project registered in Orla, the GitHub widget can offer **Open PR** for a branch with changes and no open pull request. The button opens GitHub's form with the pushed branch selected. Orla also checks its own checkout.
-
-#### Second Claude profile
-
-The widget displays **Claude** and **Codex** by default. To add another Claude account, choose a separate profile directory and a display name.
-
-```bash
-CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude auth login
-orla set extraClaudeProfile '{"name":"Work","directory":"~/.claude-work"}'
-```
-
-Click **Refresh** in the usage panel. To remove the profile from Orla, run `orla set extraClaudeProfile null`. The CLI remains signed in.
-
-#### GitHub organization filter
-
-By default, the widget includes organizations accessible to the account. To exclude one from pull requests, notifications, and the contribution calendar, pass its GitHub login.
-
-```bash
-orla set githubExcludedOrg '"example-org"'
-```
-
-Click **Refresh** in the GitHub widget. Clear the filter with `orla set githubExcludedOrg '""'`.
-
-## Commands and window recovery
-
-| Command | Result |
-|---|---|
-| `orla settings` | Opens the dock settings. |
-| `orla overview` | Toggles the window overview. |
-| `orla enable` / `orla disable` | Enables or disables the dock now and at future logins. |
-| `orla toggle` | Toggles the dock. Also available in the app launcher. |
-| `orla recover` | Restores windows minimized by Orla, even if the dock is closed. |
-| `orla rescue` | Opens or closes Orla's special workspace for manual access. |
-
-Minimized windows stay open in a special workspace separate from the scratchpad. With *dwindle*, Orla attempts to recreate the original split if a neighboring window still occupies the space. If the layout has changed, Hyprland places the restored window. Stopping the service also attempts to recover minimized windows.
-
-To add an emergency shortcut, check that the key combination is free and add this line to `~/.config/hypr/bindings.lua`.
-
-```lua
-o.bind("SUPER + CTRL + F12", "Orla minimized windows", "orla rescue")
-```
-
-## Updating
-
-Run these commands from the existing checkout.
-
-```bash
-git pull --ff-only
-./install.sh
-systemctl --user restart orla.service
-```
-
-Restart the service if the dock is running. A restart restores minimized windows.
-
-## Uninstalling
-
-Run `./uninstall.sh` from the checkout in a graphical session. Use `./uninstall.sh --purge` to remove the dock preferences as well. After uninstalling, you can remove the checkout and any shortcuts you added for Orla.
-
-## Troubleshooting
-
-```bash
-systemctl --user status orla.service
-journalctl --user -u orla.service -b -n 50 --no-pager
-```
-
-If a window is out of sight, start with `orla recover`. If the service fails to start, check its logs and confirm the Omarchy shell is available in the graphical session.
-
-## License
-
-Orla is released under the [MIT License](LICENSE).
+The executable is ignored by Git. Move it out of the checkout and reload to
+return to Python. Both samplers use a two-second interval.
 
 ### Experimental compositor transitions
 
-With the ABI-compatible Grassfield compositor plugin already loaded in Hyprland,
-`orla set grassfieldTransitions true` routes eligible dock minimizations and
-restores through Grassfield's Scale effect. This selects `shrink` in the shared
-Grassfield plugin. Orla checks that the window moved and falls back to its own
-window command when the plugin is unavailable or rejects the operation. Reduce
-Motion bypasses the integration. Set `grassfieldTransitions` to `false` to
-return to Orla's QML transition.
+With an ABI-compatible Grassfield compositor plugin loaded in Hyprland,
+`"$ORLA" set grassfieldTransitions true` uses its Scale effect for eligible
+minimizations and restores. This selects `shrink` in the shared plugin.
+Orla falls back to its own transition when unavailable. **Reduce motion**
+bypasses the integration. Set the option to `false` to return to QML transitions.
+
+## Credits and license
+
+Inspired by the [Grassfield dock](https://github.com/grassfieldhq/grassfield).
+Screenshots show the running Orla QML interface in an isolated Quickshell
+session with sample apps, notes and reminders. The demo uses the
+[WhiteSur icon theme](https://github.com/vinceliuice/WhiteSur-icon-theme)
+and the Sunset Lake wallpaper from Omarchy’s Tokyo Night theme.
+
+Orla is released under the [MIT License](LICENSE).

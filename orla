@@ -20,8 +20,10 @@ ROOT = Path(__file__).resolve().parent
 CONFIG = Path.home() / ".config/orla/settings.json"
 PARK = "special:orla-minimized"
 PREFIX = "orla-from-"
-UNIT = "orla.service"
-MARK = CONFIG.parent / "restore-native"
+PLUGIN_ID = "marcelomaia.orla"
+STATUS_ENABLED = "plugin.orla.status.enabled"
+REPLACE_BAR = "plugin.orla.status.config.replaceTopBar"
+BAR_RESTORE = CONFIG.parent / "restore-top-bar"
 
 
 def register_layer_rules():
@@ -479,6 +481,18 @@ def dropped_files(app_id, urls, launch):
     return True
 
 
+def set_bar_replacement(replace):
+    # Omarchy's bar-off flag is persistent. Only undo a change made by Orla.
+    if replace:
+        if subprocess.call(["omarchy-toggle-enabled", "bar-off"]) == 1:
+            run("omarchy", "toggle", "bar", "on")
+            BAR_RESTORE.parent.mkdir(parents=True, exist_ok=True)
+            BAR_RESTORE.touch()
+    elif BAR_RESTORE.exists():
+        run("omarchy", "toggle", "bar", "off")
+        BAR_RESTORE.unlink()
+
+
 def main(action, *args):
     if action == "usage":
         os.execl(sys.executable, sys.executable, str(ROOT / "plugins/usage/usage.py"))
@@ -492,31 +506,9 @@ def main(action, *args):
         except (OSError, ValueError, GLib.Error):
             ok = False
         raise SystemExit(0 if ok else 1)
-    if action == "status-bar":
-        # The status center can stand in for Omarchy's top bar: the bar is hidden (not turned off, so its
-        # widgets keep running) while the option is on. `omarchy toggle bar on` hides it.
-        run("omarchy", "toggle", "bar", "on" if args and args[0] == "on" else "off")
-        return
     if action == "plugin-start":
-        # Called by the Omarchy shell plugin when it loads: the work run-shell did before starting quickshell.
         register_layer_rules()
-        main("native-off")
         return
-    if action == "run-shell":
-        # The session can finish starting while the Omarchy shell opens its IPC.
-        for attempt in range(30):
-            try:
-                query("monitors")
-                register_layer_rules()
-                main("native-off")
-                break
-            except (subprocess.CalledProcessError, ValueError):
-                if attempt == 29:
-                    raise
-                time.sleep(1)
-        # Limit retained arenas and release unused pages in the dock renderer.
-        os.environ.setdefault("MALLOC_CONF", "narenas:2,thp:never,dirty_decay_ms:1000,muzzy_decay_ms:1000,background_thread:true")
-        os.execlp("quickshell", "quickshell", "-n", "-p", str(ROOT / "shell.qml"))
     if action == "documents":
         print(json.dumps(documents(args[0])))
         return
@@ -579,32 +571,28 @@ def main(action, *args):
             cfg = settings()
             cfg["folders"] = list(dict.fromkeys([*cfg["folders"], choice.stdout.rstrip("\n")]))
             save(cfg)
-    elif action == "toggle":
-        active = subprocess.call(["systemctl", "--user", "is-active", "--quiet", UNIT]) == 0
-        main("disable" if active else "enable")
+    elif action in ("toggle", "enable", "disable"):
+        if action == "toggle":
+            plugins = json.loads(run("omarchy", "plugin", "list", "--json"))
+            enabled = any(p["id"] == PLUGIN_ID and p["enabled"] for p in plugins)
+            action = "disable" if enabled else "enable"
+        run("omarchy", "plugin", action, PLUGIN_ID)
     elif action == "set":
         cfg = settings()
         key, value = args
         if key in cfg or key in ("order", "widgetOrder") or re.fullmatch(r"plugin\.[a-z0-9.-]+\.(?:enabled|config\.[a-zA-Z0-9_-]+)", key):
-            cfg[key] = json.loads(value)
+            value = json.loads(value)
+            if key in (REPLACE_BAR, STATUS_ENABLED) and not isinstance(value, bool):
+                raise SystemExit("Expected a boolean")
+            if key == REPLACE_BAR:
+                set_bar_replacement(value)
+            elif key == STATUS_ENABLED and not value and cfg.get(REPLACE_BAR):
+                set_bar_replacement(False)
+                cfg[REPLACE_BAR] = False
+            cfg[key] = value
             save(cfg)
-    elif action == "native-off":
-        if any(p["id"] == "omarchy.dock" and p["enabled"] for p in json.loads(run("omarchy","plugin","list","--json"))):
-            MARK.parent.mkdir(parents=True, exist_ok=True)
-            MARK.touch()
-            run("omarchy","plugin","disable","omarchy.dock")
-    elif action == "native-back":
-        if MARK.exists():
-            run("omarchy","plugin","enable","omarchy.dock")
-            MARK.unlink()
-    elif action == "enable":
-        # disable also removes the unit-file link when installed from a checkout.
-        run("systemctl", "--user", "enable", "--now", str(ROOT / UNIT))
-    elif action == "disable":
-        run("systemctl", "--user", "disable", "--now", UNIT)
-        run("systemctl", "--user", "link", str(ROOT / UNIT))
     else:
-        raise SystemExit("orla enable | disable | recover | rescue")
+        raise SystemExit("orla settings | overview | recover | rescue | enable | disable | toggle")
 
 
 if __name__ == "__main__":
