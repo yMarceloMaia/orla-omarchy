@@ -102,9 +102,8 @@ ToolButton {
         anchor.item: tile
         anchor.edges: tile.host.vertical ? (tile.host.leftEdge ? Edges.Right : Edges.Left) : Edges.Top
         anchor.gravity: anchor.edges
-        readonly property bool needsUnlock: !!tile.svc?.locked && !tile.svc?.online
-        implicitWidth: Math.min(needsUnlock ? 408 : 520, tile.host.screenWidth - 16)
-        implicitHeight: Math.min(needsUnlock ? unlockView.implicitHeight + 40 : tile.svc?.online ? 500 : 200, tile.host.screenHeight - tile.host.extent - 16)
+        implicitWidth: Math.min(520, tile.host.screenWidth - 16)
+        implicitHeight: Math.min(tile.svc?.online ? 500 : 200, tile.host.screenHeight - tile.host.extent - 16)
         property string selected: ""
         property bool watching: false
         function watch(value) {
@@ -124,7 +123,7 @@ ToolButton {
         }
         function openTerminal(op) {
             const args = op === "shell" ? ["exec", "-it", selected, "sh"] : ["logs", "--tail", "200", "--follow", selected]
-            Quickshell.execDetached(["xdg-terminal-exec", "--"].concat(tile.svc.unlocked ? ["/usr/bin/pkexec", "--disable-internal-agent", tile.svc.helper, op, selected] : ["docker"].concat(args)))
+            Quickshell.execDetached(["xdg-terminal-exec", "--", "docker"].concat(args))
         }
         GlassSurface {
             id: glassFace
@@ -146,63 +145,7 @@ ToolButton {
                 else panel.visible = false
             }
             spacing: 12
-            ColumnLayout {
-                id: unlockView
-                visible: panel.needsUnlock
-                Layout.fillWidth: true
-                spacing: 14
-                PanelHeader {
-                    ink: tile.host.ink
-                    tone: tile.blue
-                    title: tile.svc?.authorizing ? "Waiting for confirmation" : "Docker is locked"
-                    subtitle: "Docker"
-                    onCloseRequested: panel.visible = false
-                    leading: DockerMark {
-                        Rectangle {
-                            anchors.right: parent.right; anchors.bottom: parent.bottom
-                            anchors.rightMargin: -3; anchors.bottomMargin: -3
-                            width: 18; height: 18; radius: 6; color: tile.blue
-                            border.width: 2; border.color: tile.host.background
-                            Rectangle {
-                                anchors.horizontalCenter: parent.horizontalCenter; y: 3
-                                width: 7; height: 7; radius: 3.5; color: "transparent"
-                                border.width: 1.5; border.color: tile.host.background
-                            }
-                            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 7.5; width: 9; height: 6; radius: 1.5; color: tile.host.background }
-                        }
-                    }
-                }
-                Caption {
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap
-                    color: Qt.alpha(tile.host.ink, 0.82)
-                    text: tile.svc?.authorizing ? "Confirm the request in the system dialog." : tile.svc?.installed ? "Unlock read access to local containers and their metrics for up to 10 minutes." : "Install the helper once to unlock Docker with your system password."
-                }
-                Caption {
-                    Layout.fillWidth: true; visible: !!tile.svc?.message
-                    color: tile.muted; text: tile.svc?.message || ""; wrapMode: Text.WordWrap
-                }
-                Button {
-                    id: unlockButton
-                    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
-                    Layout.fillWidth: true; implicitHeight: 38
-                    enabled: !tile.svc?.authorizing
-                    text: tile.svc?.authorizing ? "Waiting for confirmation…" : tile.svc?.installed ? "Unlock Docker" : "Install authentication helper"
-                    onClicked: tile.svc.unlock()
-                    contentItem: Caption {
-                        text: unlockButton.text; font.weight: Font.DemiBold
-                        color: tile.light ? "white" : "#112431"
-                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                    }
-                    background: Rectangle {
-                        radius: 9; color: unlockButton.hovered ? Qt.tint(tile.blue, Qt.alpha(tile.host.ink, 0.09)) : tile.blue
-                        opacity: unlockButton.enabled ? 1 : 0.6
-                        border.width: unlockButton.visualFocus ? 2 : 0
-                        border.color: tile.host.ink
-                    }
-                }
-            }
             PanelHeader {
-                visible: !panel.needsUnlock
                 ink: tile.host.ink
                 tone: tile.blue
                 title: panel.container ? panel.container.name : "Docker"
@@ -229,14 +172,14 @@ ToolButton {
                     onClicked: tile.svc.refresh()
                 }
             }
-            Caption { visible: !panel.needsUnlock && !!tile.svc?.error; text: tile.svc?.error || ""; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: tile.danger }
-            Caption { visible: !panel.needsUnlock && !panel.container && !!tile.svc?.message; text: tile.svc?.message || ""; Layout.fillWidth: true; wrapMode: Text.Wrap; color: tile.muted }
+            Caption { visible: !!tile.svc?.error; text: tile.svc?.error || ""; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: tile.danger }
+            Caption { visible: !panel.container && !!tile.svc?.message; text: tile.svc?.message || ""; Layout.fillWidth: true; wrapMode: Text.Wrap; color: tile.muted }
             ColumnLayout {
-                visible: !panel.needsUnlock && !tile.svc?.online
+                visible: !tile.svc?.online
                 Layout.fillWidth: true
                 spacing: 4
-                Caption { text: "Docker is not responding"; font.weight: Font.DemiBold }
-                Caption { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: tile.muted; text: "Start the Docker service, then refresh." }
+                Caption { text: tile.svc?.locked ? "Docker access denied" : "Docker is not responding"; font.weight: Font.DemiBold }
+                Caption { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: tile.muted; text: tile.svc?.locked ? "Choose a Docker context where docker ps works as your desktop user, then refresh." : "Start the Docker service, then refresh." }
             }
             ColumnLayout {
                 visible: !!tile.svc?.online && !tile.rows.length && !panel.container
@@ -247,7 +190,7 @@ ToolButton {
             }
             ListView {
                 id: list
-                visible: !panel.needsUnlock && !panel.container && tile.rows.length > 0
+                visible: !panel.container && tile.rows.length > 0
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true

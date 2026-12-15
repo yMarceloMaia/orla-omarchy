@@ -8,6 +8,11 @@ without leaving the dock.
 
 [Install](#install) · [Layouts](#layouts) · [Widgets](#widgets) · [Privacy](#privacy-and-permissions) · [Update](#update) · [Remove](#remove)
 
+## What’s new in 1.1.1
+
+Docker Manager now uses only the Docker access available to your desktop
+session. The privileged installer and password unlock have been removed.
+
 ## What’s new in 1.1.0
 
 - **Desktop preferences** stay intact on startup. Choose whether to hide
@@ -219,20 +224,10 @@ Containers are grouped by Compose project. Open a container for controls,
 health checks and published ports. Shells and live logs use `xdg-terminal-exec`.
 Interactive shells require `sh` in the container.
 
-If local Docker access requires authentication, **Install authentication
-helper** copies the Python helper to a root-owned executable. Review the
-[helper source](plugins/docker/manager.py) before authorizing installation.
-**Unlock Docker** uses Polkit. The read session lasts up to ten minutes and
-ends when the last panel closes. Control actions, health checks, shell access
-and logs require separate authorization. Terminals can outlive the panel.
-
-If you installed this helper, update it separately after reviewing changes.
-
-```bash
-sudo install -o root -g root -m 0755 -- \
-  "$HOME/.config/omarchy/plugins/marcelomaia.orla/plugins/docker/manager.py" \
-  /usr/local/lib/orla-docker-manager
-```
+Run `docker ps` as your desktop user to check access. If access is denied,
+select a Docker context your user can already access, then click **Refresh**.
+A rootless Docker context is one option. Orla never changes socket permissions
+or group membership.
 
 ### VPN Manager
 
@@ -279,8 +274,9 @@ Earlier versions could disable the built-in dock. Updating preserves that
 choice. Run `omarchy plugin enable omarchy.dock` to bring it back.
 
 Omarchy fetches and validates the plugin, then reloads it. Rebuild the optional
-Rust sampler if its source changed. If you installed the Docker helper,
-review the [separate helper update](#docker-manager).
+Rust sampler if its source changed. If you installed the legacy Docker
+helper, Orla no longer runs it. After checking that no other installation
+uses it, ask your administrator to remove `/usr/local/lib/orla-docker-manager`.
 
 If an older checkout cannot fast-forward, first check for local edits with
 `git -C ~/.config/omarchy/plugins/marcelomaia.orla status`. Back up any edits
@@ -306,9 +302,7 @@ If you only want to pause Orla, disable it and later run
 `omarchy plugin enable marcelomaia.orla`.
 
 Removal leaves your configuration, notes, project history, keyring entries
-and external accounts intact. Revoke unused tokens at the provider. If you
-installed the optional Docker helper, remove it with
-`sudo rm -- /usr/local/lib/orla-docker-manager`. Remove any custom keybindings
+and external accounts intact. Revoke unused tokens at the provider. Remove any custom keybindings
 or CLI symlinks you created for Orla.
 
 ## Troubleshooting

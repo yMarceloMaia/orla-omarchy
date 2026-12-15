@@ -1,40 +1,16 @@
 #!/usr/bin/python3 -I
 """Docker CLI adapter. Only project the metadata used by the panel."""
-import grp
 import ipaddress
 import json
 import os
-import pwd
 import re
-import select
-import time
 import subprocess
 import sys
 from urllib.parse import urlsplit
 
 
-HELPER = "/usr/local/lib/orla-docker-manager"
-LOCAL = "unix:///var/run/docker.sock"
-CLI = ["docker"]
-
-
-def restrict_helper():
-    # Only the installed, isolated entry point may access the system socket.
-    if os.path.abspath(__file__) != HELPER or not sys.flags.isolated:
-        raise ValueError("Use the helper installed in /usr/local/lib.")
-    uid = pwd.getpwnam("nobody").pw_uid
-    gid = grp.getgrnam("docker").gr_gid
-    os.chdir("/")
-    os.environ.clear()
-    os.environ.update(PATH="/usr/bin", HOME="/nonexistent", LC_ALL="C", DOCKER_HOST=LOCAL)
-    os.setgroups([])
-    os.setgid(gid)
-    os.setuid(uid)
-    CLI[:] = ["/usr/bin/docker", "--host", LOCAL]
-
-
 def docker(*args, timeout=15):
-    result = subprocess.run([*CLI, *args], capture_output=True, text=True,
+    result = subprocess.run(["docker", *args], capture_output=True, text=True,
                             errors="replace", timeout=timeout)
     if result.returncode:
         raise ValueError(result.stderr.strip()[:600] or "Docker did not complete the operation.")
@@ -130,43 +106,10 @@ def reply(args):
         return main(args)
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         error = str(exc)
-        denied = "permission denied" in error.lower() and "/var/run/docker.sock" in error
-        return dict(error=error, locked=denied, installed=os.access(HELPER, os.X_OK))
-
-
-def read_session():
-    # EOF (closed panel, disabled plugin or dead dock) ends the session.
-    # A hard deadline also bounds an abandoned or deliberately held-open pipe.
-    deadline = time.monotonic() + 600
-    while time.monotonic() < deadline:
-        if select.select([sys.stdin], [], [], 0)[0]:
-            break
-        print(json.dumps(reply(["detail"])), flush=True)
-        if select.select([sys.stdin], [], [], 5)[0]:
-            break
-
-
-def privileged(args):
-    if args == ["watch"]:
-        read_session()
-        return
-    if len(args) != 2 or not re.fullmatch("[0-9a-f]{64}", args[1]):
-        raise ValueError("Invalid target.")
-    op, cid = args
-    if op in ("shell", "logs"):
-        command = ["exec", "-it", cid, "sh"] if op == "shell" else ["logs", "--tail", "200", "--follow", cid]
-        os.execv(CLI[0], [*CLI, *command])
-    if op not in ("health", "start", "stop", "restart"):
-        raise ValueError("Invalid operation.")
-    print(json.dumps(reply(args)))
+        return dict(error=error, locked="permission denied" in error.lower())
 
 
 if __name__ == "__main__":
-    try:
-        if os.geteuid() == 0:
-            restrict_helper()
-            privileged(sys.argv[1:])
-        else:
-            print(json.dumps(reply(sys.argv[1:])))
-    except (KeyError, OSError, ValueError) as exc:
-        sys.exit(str(exc))
+    if os.geteuid() == 0:
+        sys.exit("Run Docker Manager as your desktop user.")
+    print(json.dumps(reply(sys.argv[1:])))
