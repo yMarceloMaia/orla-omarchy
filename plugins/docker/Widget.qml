@@ -103,7 +103,7 @@ ToolButton {
         anchor.edges: tile.host.vertical ? (tile.host.leftEdge ? Edges.Right : Edges.Left) : Edges.Top
         anchor.gravity: anchor.edges
         implicitWidth: Math.min(520, tile.host.screenWidth - 16)
-        implicitHeight: Math.min(tile.svc?.online ? 500 : 200, tile.host.screenHeight - tile.host.extent - 16)
+        implicitHeight: Math.min(tile.svc?.online ? 500 : tile.svc?.locked ? 246 : 200, tile.host.screenHeight - tile.host.extent - 16)
         property string selected: ""
         property bool watching: false
         function watch(value) {
@@ -178,8 +178,41 @@ ToolButton {
                 visible: !tile.svc?.online
                 Layout.fillWidth: true
                 spacing: 4
-                Caption { text: tile.svc?.locked ? "Docker access denied" : "Docker is not responding"; font.weight: Font.DemiBold }
-                Caption { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: tile.muted; text: tile.svc?.locked ? "Choose a Docker context where docker ps works as your desktop user, then refresh." : "Start the Docker service, then refresh." }
+                Caption { text: tile.svc?.locked ? "Docker requires authentication" : "Docker is not responding"; font.weight: Font.DemiBold }
+                Caption {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: tile.muted
+                    text: tile.svc?.locked
+                        ? "Use Omarchy’s terminal manager with system authentication. To see containers here, select a Docker context accessible to your user and refresh."
+                        : "Start the Docker service, then refresh."
+                }
+                Button {
+                    id: openDocker
+                    visible: !!tile.svc?.locked
+                    Layout.topMargin: 8
+                    Layout.fillWidth: true
+                    implicitHeight: 38
+                    text: "Open LazyDocker"
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    contentItem: Caption {
+                        text: openDocker.text
+                        font.weight: Font.DemiBold
+                        color: tile.light ? "white" : "#112431"
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        radius: 9
+                        color: openDocker.hovered ? Qt.tint(tile.blue, Qt.alpha(tile.host.ink, 0.09)) : tile.blue
+                        border.width: openDocker.visualFocus ? 2 : 0
+                        border.color: tile.host.ink
+                    }
+                    onClicked: {
+                        Quickshell.execDetached(["xdg-terminal-exec", "--app-id=TUI.tile", "-e", "/usr/bin/omarchy-launch-docker-tui"])
+                        panel.visible = false
+                    }
+                }
             }
             ColumnLayout {
                 visible: !!tile.svc?.online && !tile.rows.length && !panel.container

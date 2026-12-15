@@ -12,7 +12,8 @@ def entry(folder, name):
     path = (folder / name).resolve()
     if not path.is_relative_to(folder.resolve()) or path.suffix != ".qml" or not path.is_file():
         raise ValueError("Invalid QML entry point")
-    return path.as_uri()
+    # Qt caches components by URL across plugin reloads in the same shell.
+    return f"{path.as_uri()}?v={path.stat().st_mtime_ns}"
 
 
 _cache = []

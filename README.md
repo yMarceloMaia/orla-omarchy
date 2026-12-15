@@ -8,6 +8,12 @@ without leaving the dock.
 
 [Install](#install) · [Layouts](#layouts) · [Widgets](#widgets) · [Privacy](#privacy-and-permissions) · [Update](#update) · [Remove](#remove)
 
+## What’s new in 1.1.2
+
+- Docker Manager offers **Open LazyDocker** when Docker denies access.
+- Updated widget and service entry points get fresh QML URLs so the shell
+  can load changes without reusing an older interface.
+
 ## What’s new in 1.1.1
 
 Docker Manager now uses only the Docker access available to your desktop
@@ -225,7 +231,11 @@ health checks and published ports. Shells and live logs use `xdg-terminal-exec`.
 Interactive shells require `sh` in the container.
 
 Run `docker ps` as your desktop user to check access. If access is denied,
-select a Docker context your user can already access, then click **Refresh**.
+**Open LazyDocker** opens a separate terminal using Omarchy’s
+`omarchy-launch-docker-tui` and `lazydocker`. Omarchy may ask for system
+authentication. This grants no additional access to the widget.
+
+To see containers directly in Orla, select a Docker context your user can already access, then click **Refresh**.
 A rootless Docker context is one option. Orla never changes socket permissions
 or group membership.
 
@@ -273,7 +283,9 @@ omarchy plugin update marcelomaia.orla
 Earlier versions could disable the built-in dock. Updating preserves that
 choice. Run `omarchy plugin enable omarchy.dock` to bring it back.
 
-Omarchy fetches and validates the plugin, then reloads it. Rebuild the optional
+Omarchy fetches and validates the plugin, then reloads it. If you still see
+**Install authentication helper** after upgrading from an older version,
+run `omarchy restart shell` once to clear the old interface. Rebuild the optional
 Rust sampler if its source changed. If you installed the legacy Docker
 helper, Orla no longer runs it. After checking that no other installation
 uses it, ask your administrator to remove `/usr/local/lib/orla-docker-manager`.
