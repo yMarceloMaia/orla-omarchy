@@ -910,7 +910,8 @@ Item {
                             TileRelief {
                                 anchors.fill: parent
                                 visible: !root.slim && root.cfg.tileFill === "raised"
-                                lightMode: root.light
+                                surface: root.background
+                                ink: root.ink
                             }
                             OmarchyLauncher { visible: root.omarchyLayout }
                             Grid {
@@ -965,7 +966,8 @@ Item {
                             padding: 0
                             contentItem: DockGlyph {
                                 raised: !root.slim && root.cfg.tileFill === "raised"
-                                lightMode: root.light
+                                surface: root.background
+                                ink: root.ink
                                 transform: Translate {
                                     x: panel.vertical ? 0 : tile.shift
                                     y: panel.vertical ? tile.shift : 0
@@ -1167,7 +1169,8 @@ Item {
                             Accessible.name: modelData.name + " · recent"
                             contentItem: DockGlyph {
                                 raised: !root.slim && root.cfg.tileFill === "raised"
-                                lightMode: root.light
+                                surface: root.background
+                                ink: root.ink
                                 button: parent
                                 source: Quickshell.iconPath(parent.modelData.icon, true)
                                 edge: root.cfg.position
@@ -1199,7 +1202,8 @@ Item {
                             Accessible.name: modelData
                             contentItem: DockGlyph {
                                 raised: !root.slim && root.cfg.tileFill === "raised"
-                                lightMode: root.light
+                                surface: root.background
+                                ink: root.ink
                                 button: parent
                                 source: Quickshell.iconPath("folder", true)
                                 edge: root.cfg.position
@@ -1401,7 +1405,8 @@ Item {
                         padding: 0
                         contentItem: DockGlyph {
                                 raised: !root.slim && root.cfg.tileFill === "raised"
-                                lightMode: root.light
+                                surface: root.background
+                                ink: root.ink
                             button: optionsButton
                             source: Quickshell.iconPath("preferences-system", true)
                             edge: root.cfg.position
@@ -1842,6 +1847,7 @@ Item {
                 lightMode: root.light
                 motion: root.motion
                 systemAccent: root.focusAccent
+                themeInk: root.ink
                 glassTop: root.glassTop
                 glassBottom: root.glassBottom
                 glassFace: root.glassFace

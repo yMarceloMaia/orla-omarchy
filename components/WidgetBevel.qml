@@ -5,7 +5,14 @@ Shape {
     id: finish
     anchors.fill: parent
     anchors.margins: 1
-    readonly property real corner: Math.max(0, parent.radius - 1)
+    readonly property Rectangle face: parent as Rectangle
+    readonly property real corner: Math.max(0, face.radius - 1)
+    required property color ink
+    // Keep the tile's hue, including any active or hover tint.
+    readonly property color base: face.color
+    readonly property bool light: base.hslLightness > 0.5
+    readonly property color highlight: light ? Qt.lighter(base, 1.22) : ink
+    readonly property color shade: light ? ink : Qt.darker(base, 2.2)
     preferredRendererType: Shape.CurveRenderer
 
     // A broad reflection across the face keeps small text and graphs legible.
@@ -14,9 +21,9 @@ Shape {
         fillGradient: LinearGradient {
             x1: finish.width * 0.22; y1: 0
             x2: x1 + finish.height * 0.32; y2: finish.height
-            GradientStop { position: 0; color: "#38e9eef5" }
-            GradientStop { position: 0.55; color: "#16e1e5ec" }
-            GradientStop { position: 1; color: "#25101621" }
+            GradientStop { position: 0; color: Qt.alpha(finish.highlight, 0.16) }
+            GradientStop { position: 0.55; color: Qt.alpha(finish.highlight, 0.05) }
+            GradientStop { position: 1; color: Qt.alpha(finish.shade, 0.32) }
         }
         PathRectangle { width: finish.width; height: finish.height; radius: finish.corner }
     }
@@ -28,10 +35,10 @@ Shape {
         fillGradient: LinearGradient {
             x1: finish.width * 0.40; y1: 0
             x2: x1 + finish.height * 0.24; y2: finish.height
-            GradientStop { position: 0; color: "#85f4f6fb" }
-            GradientStop { position: 0.38; color: "#30e2e6ef" }
-            GradientStop { position: 0.72; color: "#14212934" }
-            GradientStop { position: 1; color: "#640d1017" }
+            GradientStop { position: 0; color: Qt.alpha(finish.highlight, 0.48) }
+            GradientStop { position: 0.38; color: Qt.alpha(finish.highlight, 0.16) }
+            GradientStop { position: 0.72; color: Qt.alpha(finish.shade, 0.09) }
+            GradientStop { position: 1; color: Qt.alpha(finish.shade, 0.38) }
         }
         PathRectangle { width: finish.width; height: finish.height; radius: finish.corner }
         PathRectangle {

@@ -12,7 +12,7 @@ Item {
         ? Mpris.players.values.some(player => player.isPlaying) : !!status.running
     readonly property bool keyboardFocus: host.item?.visualFocus === true
     readonly property color highlight: Commons.Color.accent
-    readonly property color notice: status.alert ? Commons.Color.bar.active : Commons.Color.bar.text
+    readonly property color notice: status.badgeColor || (status.alert ? Commons.Color.bar.active : Commons.Color.bar.text)
     readonly property string glyph: ({
         "orla.clickup": "\uf0ae", "orla.clock": "\uf017", "orla.docker": "\uf308",
         "orla.github": "\uf09b", "orla.media": "\uf001", "orla.notes": "\uf249",

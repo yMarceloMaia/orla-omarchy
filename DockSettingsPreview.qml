@@ -177,7 +177,8 @@ Rectangle {
                     TileRelief {
                         anchors.fill: parent
                         visible: preview.raised
-                        lightMode: preview.lightMode
+                        surface: preview.surface
+                        ink: preview.ink
                     }
                     Image {
                         anchors.fill: parent

@@ -219,6 +219,26 @@ Canvas {
             c.lineTo(13, 8);
             c.stroke();
             return;
+        case "flag":
+            c.moveTo(4, 14);
+            c.lineTo(4, 2.6);
+            c.lineTo(12.6, 2.6);
+            c.lineTo(10.4, 5.6);
+            c.lineTo(12.6, 8.6);
+            c.lineTo(4, 8.6);
+            c.stroke();
+            return;
+        case "comment":
+            c.moveTo(3, 3.4);
+            c.lineTo(13, 3.4);
+            c.lineTo(13, 10.4);
+            c.lineTo(7.4, 10.4);
+            c.lineTo(4.6, 13);
+            c.lineTo(4.6, 10.4);
+            c.lineTo(3, 10.4);
+            c.closePath();
+            c.stroke();
+            return;
         case "close":
             c.moveTo(4.2, 4.2);
             c.lineTo(11.8, 11.8);

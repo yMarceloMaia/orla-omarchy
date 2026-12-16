@@ -169,7 +169,7 @@ and **Media Player**. The other twelve widgets are optional.
 | Reminders | Track tasks and receive timed desktop alerts through `notify-send` while the widget is running. |
 | Status Center | Open compatible Omarchy bar controls in a panel. Bind `omarchy-shell orla-status toggle` to a shortcut if desired. |
 | System Monitor | Inspect CPU, RAM, swap and available temperature sensors. Python works out of the box. [Rust is optional](#optional-rust-sampler). |
-| [GitHub Activity](#github-activity) | Review contributions, pull requests, comments and checks using GitHub CLI. |
+| [GitHub Activity](#github-activity) | Track contributions, unread notifications, reviews, PRs and assigned issues. |
 | [ClickUp](#clickup) | Browse assigned open tasks and subtasks, search them or open the workspace inbox. |
 | [Claude and Codex Usage](#claude-and-codex-usage) | Check usage limits for locally signed-in CLI accounts. |
 | [Docker Manager](#docker-manager) | Inspect containers, Compose groups, resource use, ports, logs and health checks. |
@@ -179,17 +179,72 @@ and **Media Player**. The other twelve widgets are optional.
 
 ### GitHub Activity
 
-Install GitHub CLI and run `gh auth login --hostname github.com`. The badge
-counts your open pull requests with comments to check. Open a highlighted
-PR under **My pull requests** to acknowledge its current count. A change to
-a positive count brings the highlight back. The first check includes existing
-comments, including your own. Opening a PR elsewhere leaves the badge unchanged.
+Install GitHub CLI and run `gh auth login --hostname github.com`.
+
+Use the search box to filter loaded items by repository, title, branch,
+label or notification reason. Select a row to visit GitHub or **…** to
+see the actions for that item. Right-click a pull request to open the same
+panel without acknowledging its comments.
+
+- **Inbox** shows up to 100 unread notifications before organization
+  filtering. **Mark read** and **Done** change the selected GitHub thread.
+  Disable Inbox in widget settings to skip the notification request.
+- **Reviews** shows up to 20 open PRs awaiting your review.
+- **My PRs** shows your open PRs with review decisions, drafts, conflicts,
+  checks and change size. **New PR** opens a separate list of recently
+  pushed branches without a pull request. Open **…** for branch and URL copying, branch
+  workflows and previews of unresolved discussions in the first 50 threads.
+  Filter multiple conversations by file, author or preview text, or hide
+  outdated threads. Select a preview to open the conversation on GitHub.
+- **Issues** shows up to 25 open issues assigned to you. Choose **New issue**
+  and select a repository or enter `owner/repository`. Use **…** to comment
+  on or close an assigned issue.
+
+The badge shows the count for the highest priority group. PR failures,
+conflicts or requested changes come first, followed by comments, review
+requests, unread notifications and push suggestions. A PR contributes at
+most once to the displayed count. Turn off priority in widget settings to
+focus on comments and unread notifications. Desktop alerts for failed checks,
+review requests and mentions are opt-in.
+
+Opening a highlighted PR in **My PRs** acknowledges its comment count locally.
+A change to a positive count brings the highlight back. The first check includes
+existing comments, including your own. Reading a PR elsewhere leaves the local
+acknowledgment unchanged.
+
+#### Repositories, workflows and activity
+
+- **Repos** lists favorites and repositories from the loaded tabs. Pin a
+  repository with the star, or enter `owner/repository` and choose **Open**.
+  Details include stars, forks, open issues and PRs combined, last push,
+  the latest stable release among five recent releases and a separate
+  **Traffic** view with views and clones over 14 days when permitted.
+- **Actions** loads up to 20 runs. Choose **Jobs** to see up to 100 jobs and
+  open logs on GitHub. Rerunning failed jobs, cancelling a run, marking a
+  notification done and closing an issue require confirmation. Creating
+  issues, posting comments and marking a notification read take effect
+  when you click their respective buttons. The active account must have
+  the necessary permissions.
+- **Local** reads registered Git projects and Orla's checkout on demand.
+  It shows locally changed entries, branch, upstream differences and
+  matching open PRs you authored. Counts use local tracking refs. Orla
+  never fetches or changes your branches. **Compare** opens GitHub.
+- **Activity** summarizes the current year in UTC with daily and monthly
+  totals, streaks, active days, busiest day, monthly chart and counts by
+  contribution type. Select a monthly bar to filter the type breakdown and see active days and
+  the peak date. **Full year** restores year-to-date counts. Restricted
+  contributions have no type breakdown from GitHub.
+  Weekly comparisons start on January 14.
+
+Repository details, traffic and workflows are cached in memory for up to
+60 seconds per account and organization filter. Local status uses 15 seconds.
+Use the refresh icon inside a detail view to bypass that cache.
 
 Orla checks the local Git history of registered projects and its own checkout
-for recent pushes. **Open PR** opens GitHub’s comparison form. Pending comments
+for recent pushes. **Compare & create** opens GitHub’s comparison form. Pending comments
 take priority over push suggestions.
 
-To exclude an organization from PRs, notifications and the contribution
+To exclude an organization from PRs, issues, notifications and the contribution
 calendar, run `"$ORLA" set githubExcludedOrg '"example-org"'`, then click
 **Refresh**. Clear it with `"$ORLA" set githubExcludedOrg '""'`.
 
@@ -266,7 +321,7 @@ notifications may also be visible during screen sharing.
 | Preferences, pins and folder paths | `~/.config/orla/settings.json` |
 | Quick Notes and Reminders | Local JSON files in `$XDG_STATE_HOME/orla/`, normally `~/.local/state/orla/`. They contain plain text. |
 | ClickUp | The token is stored in a private **plain-text** file, `clickup-token`, beside `clickup-workspace` under `$XDG_CONFIG_HOME/orla/` (normally `~/.config/orla/`). The token authenticates requests to ClickUp. |
-| GitHub | The active `gh` account determines repository access. Comment acknowledgments are stored locally per account in Quickshell state. |
+| GitHub | The active `gh` account determines repository access. Favorites and comment acknowledgments are stored per account in Quickshell state. Explicit issue, notification and workflow actions update GitHub. |
 | VPN | Profile names and paths live in `~/.config/orla/vpn.json`. Optional saved logins use the system keyring. |
 | Projects | The registry and run history live under `$XDG_STATE_HOME/orla/projects/`. Commands run as your user in transient systemd units. Review scripts before running them. |
 

@@ -40,7 +40,7 @@ Rectangle {
         leftEdge: tile.leftEdge
     }
 
-    WidgetBevel { visible: tile.raisedFill }
+    WidgetBevel { ink: tile.ink; visible: tile.raisedFill }
 
     ClippingRectangle {
         id: cover

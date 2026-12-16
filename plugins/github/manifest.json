@@ -9,9 +9,34 @@
   "service": "Service.qml",
   "options": [
     {
+      "key": "plugin.orla.github.config.inbox",
+      "label": "Show unread GitHub notifications in Inbox",
+      "defaultOn": true
+    },
+    {
       "key": "githubAlerts",
       "label": "Notify me about comments and merge conflicts on my PRs",
       "defaultOn": true
+    },
+    {
+      "key": "plugin.orla.github.config.priority",
+      "label": "Prioritize failing PRs and review requests on the dock",
+      "defaultOn": true
+    },
+    {
+      "key": "plugin.orla.github.config.checks",
+      "label": "Notify me about failed checks and changes requested",
+      "defaultOn": false
+    },
+    {
+      "key": "plugin.orla.github.config.reviews",
+      "label": "Notify me about new review requests",
+      "defaultOn": false
+    },
+    {
+      "key": "plugin.orla.github.config.mentions",
+      "label": "Notify me about new mentions",
+      "defaultOn": false
     }
   ]
 }

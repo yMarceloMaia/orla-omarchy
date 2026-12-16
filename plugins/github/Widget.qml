@@ -5,6 +5,8 @@ GithubTile {
     required property var host
     edge: host.edge
     ink: host.ink
+    accent: host.accent
+    inboxEnabled: host.service.inboxEnabled
     vertical: host.vertical
     leftEdge: host.leftEdge
     surface: host.background
@@ -17,7 +19,9 @@ GithubTile {
     onToggleCompact: host.set("githubCompact", !manualCompact)
     maxPanelWidth: host.screenWidth - 16
     maxPanelHeight: host.screenHeight - host.extent - 16
-    data: host.service.githubData
+    service: host.service
+    prioritize: host.cfg["plugin.orla.github.config.priority"] !== false
+    activity: host.service.githubData
     pendingRows: host.service.pendingRows
     onVisited: pr => host.service.markSeen(pr)
     errorText: host.service.githubError

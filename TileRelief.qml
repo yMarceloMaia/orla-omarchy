@@ -3,20 +3,21 @@ import "components"
 
 Item {
     id: tile
-    required property bool lightMode
+    required property color surface
+    required property color ink
     readonly property real corner: Math.min(width, height) * 0.23
 
     Rectangle {
         anchors.fill: parent
         anchors.topMargin: 2
         radius: tile.corner
-        color: "#480e1016"
+        color: Qt.alpha(Qt.darker(tile.surface, 2.5), 0.36)
     }
     Rectangle {
         anchors.fill: parent
         anchors.bottomMargin: 1
         radius: tile.corner
-        color: tile.lightMode ? "#d7dbe1" : "#34373e"
-        WidgetBevel {}
+        color: Qt.tint(tile.surface, Qt.alpha(tile.ink, 0.04))
+        WidgetBevel { ink: tile.ink }
     }
 }

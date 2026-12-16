@@ -1,10 +1,13 @@
-query($from: DateTime!, $to: DateTime!, $cursor: String, $overview: Boolean!, $exclude: Boolean!, $orgId: ID, $reviewsQuery: String!, $authoredQuery: String!) {
+query($from: DateTime!, $to: DateTime!, $cursor: String, $overview: Boolean!, $exclude: Boolean!, $orgId: ID, $reviewsQuery: String!, $authoredQuery: String!, $issuesQuery: String!) {
   viewer @include(if: $overview) {
     login
+    # monthlyTypes
     excluded: contributionsCollection(from: $from, to: $to, organizationID: $orgId) @include(if: $exclude) {
+      ...contributionTypes
       contributionCalendar { weeks { contributionDays { date contributionCount } } }
     }
     contributionsCollection(from: $from, to: $to) {
+      ...contributionTypes
       contributionCalendar {
         totalContributions
         weeks { contributionDays { date weekday contributionCount contributionLevel } }
@@ -15,13 +18,30 @@ query($from: DateTime!, $to: DateTime!, $cursor: String, $overview: Boolean!, $e
     issueCount
     nodes { ...pr }
   }
+  issues: search(query: $issuesQuery, type: ISSUE, first: 25) @include(if: $overview) {
+    issueCount
+    nodes {
+      ... on Issue {
+        id title url number updatedAt repository { nameWithOwner }
+        labels(first: 3) { nodes { name } }
+      }
+    }
+  }
   authored: search(query: $authoredQuery, type: ISSUE, first: 50, after: $cursor) {
     issueCount
     pageInfo { hasNextPage endCursor }
-    nodes { ...pr ... on PullRequest { mergeable createdAt } }
+    nodes { ...pr ... on PullRequest { createdAt } }
   }
 }
 fragment pr on PullRequest {
   id title url number totalCommentsCount headRefName baseRefName repository { nameWithOwner }
+  isDraft reviewDecision mergeable updatedAt additions deletions changedFiles
+  reviewThreads(first: 50) { nodes { isResolved path line isOutdated comments(first: 1) { totalCount nodes { url bodyText author { login } } } } pageInfo { hasNextPage } }
+  headRepository { nameWithOwner }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+}
+
+fragment contributionTypes on ContributionsCollection {
+  totalCommitContributions totalPullRequestContributions totalPullRequestReviewContributions
+  totalIssueContributions totalRepositoryContributions restrictedContributionsCount
 }

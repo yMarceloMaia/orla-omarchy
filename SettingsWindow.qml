@@ -8,6 +8,7 @@ FloatingWindow {
     required property bool lightMode
     required property bool motion
     required property color systemAccent
+    required property color themeInk
     required property color glassTop
     required property color glassBottom
     required property color glassFace
@@ -353,7 +354,7 @@ FloatingWindow {
                         lightMode: page.lightMode
                         accent: page.accent
                         surface: page.color
-                        ink: page.ink
+                        ink: page.themeInk
                         classicTranslucent: page.cfg.glass ?? true
                         glassTop: page.glassTop
                         glassBottom: page.glassBottom

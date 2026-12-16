@@ -21,7 +21,7 @@ Rectangle {
     Behavior on color {
         ColorAnimation { duration: 140 }
     }
-    WidgetBevel { visible: face.raised }
+    WidgetBevel { ink: face.ink; visible: face.raised }
     ActiveMark {
         active: face.active
         tone: face.tone

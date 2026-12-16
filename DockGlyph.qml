@@ -27,12 +27,14 @@ Item {
     required property bool zoomEnabled
     readonly property real baseSize: Math.round(button.width * 0.82)
     property bool raised: false
-    property bool lightMode: false
+    required property color surface
+    required property color ink
     TileRelief {
         anchors.fill: parent
         anchors.margins: 2
         visible: glyph.raised
-        lightMode: glyph.lightMode
+        surface: glyph.surface
+        ink: glyph.ink
     }
     Image {
         anchors.centerIn: parent

@@ -1,4 +1,5 @@
 import QtQuick
+import "Priority.js" as Priority
 import "../../components"
 import QtQuick.Layouts
 import QtQuick.Controls.Basic
@@ -20,7 +21,7 @@ ToolButton {
     required property bool leftEdge
     required property int maxPanelWidth
     required property int maxPanelHeight
-    required property var data
+    required property var activity
     required property string errorText
     required property bool busy
     required property color ink
@@ -31,6 +32,19 @@ ToolButton {
     property var pushSuggestions: []
     property var pendingRows: []
     readonly property int commentCount: pendingRows.length
+    property bool inboxEnabled: true
+    readonly property int unreadCount: inboxEnabled ? activity.inbox?.count ?? 0 : 0
+    required property var service
+    property bool prioritize: true
+    readonly property var priority: Priority.badge(activity, commentCount, unreadCount, prioritize)
+    readonly property int badgeCount: priority.count
+    readonly property color badgeColor: priority.kind === "failure" ? (light ? "#b42336" : "#ff9094")
+        : priority.kind === "reviews" ? (light ? "#835600" : "#efbe63")
+        : priority.kind === "comments" ? tone : priority.kind === "inbox" ? accent : ink
+    ToolTip.visible: hovered && !opened && badgeCount > 0
+    ToolTip.delay: 450
+    ToolTip.text: priority.label + " · " + badgeCount
+    required property color accent
     signal visited(var pr)
     readonly property bool opened: popup.visible
     readonly property bool light: surface.hslLightness > 0.5
@@ -40,7 +54,7 @@ ToolButton {
     width: vertical || compact ? edge : edge + 105
     height: edge
     padding: 6
-    Accessible.name: "GitHub Activity" + (commentCount ? ", " + commentCount + " pull requests with comments" : "")
+    Accessible.name: "GitHub Activity" + (badgeCount ? ", " + priority.label + " " + badgeCount : "")
     onClicked: popup.visible = !popup.visible
     background: TileFace {
         ink: tile.ink
@@ -57,37 +71,38 @@ ToolButton {
         spacing: 7
         Column {
             visible: !tile.vertical && !tile.compact
-            Text { text: Number(tile.data.total || 0).toLocaleString(Qt.locale(), "f", 0); visible: tile.data.total !== undefined; font.bold: true; color: tile.ink }
-            Text { text: tile.data.total !== undefined ? "this year" : "GitHub"; font.pixelSize: 10; color: tile.ink }
+            Text { text: Number(tile.activity.total || 0).toLocaleString(Qt.locale(), "f", 0); visible: tile.activity.total !== undefined; font.bold: true; color: tile.ink }
+            Text { text: tile.activity.total !== undefined ? "this year" : "GitHub"; font.pixelSize: 10; color: tile.ink }
         }
         ContributionGrid {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            weeks: tile.data.weeks || []
+            weeks: tile.activity.weeks || []
             ink: tile.ink
             limit: tile.vertical || tile.compact ? 7 : 18
         }
     }
     Rectangle {
         parent: tile
-        visible: tile.pushSuggestions.length > 0 || tile.commentCount > 0
+        visible: tile.pushSuggestions.length > 0 || tile.badgeCount > 0
         x: tile.width - width - 4
         y: 4
         z: 2
-        width: tile.commentCount ? Math.max(16, badge.implicitWidth + 7) : 8
-        height: tile.commentCount ? 16 : 8
+        width: tile.badgeCount ? Math.max(16, badge.implicitWidth + 7) : 8
+        height: tile.badgeCount ? 16 : 8
         radius: height / 2
-        color: tile.commentCount ? tile.tone : tile.ink
+        color: tile.badgeColor
         border.color: tile.surface
         Text {
             id: badge
             anchors.centerIn: parent
-            text: tile.commentCount || ""
+            text: tile.badgeCount || ""
             color: tile.surface
             font.pixelSize: 10
             font.bold: true
         }
     }
+    onInboxEnabledChanged: if (!inboxEnabled && popup.tab === "inbox") popup.tab = "reviews"
     PopupWindow {
         id: popup
         visible: false
@@ -96,13 +111,26 @@ ToolButton {
         anchor.item: tile
         anchor.edges: tile.vertical ? (tile.leftEdge ? Edges.Right : Edges.Left) : Edges.Top
         anchor.gravity: anchor.edges
-        property bool reviews: true
-        readonly property var group: reviews ? tile.data.reviews : tile.data.authored
-        onVisibleChanged: if (visible)
-            reviews = !tile.commentCount && (!!tile.data.reviews?.count || !tile.data.authored?.count)
-        onReviewsChanged: list.positionViewAtBeginning()
-        implicitWidth: Math.min(470, tile.maxPanelWidth)
-        implicitHeight: Math.min(450, tile.maxPanelHeight)
+        property string tab: "reviews"
+        readonly property var group: tile.activity[tab]
+        readonly property bool mine: tab === "authored"
+        readonly property bool prs: mine || tab === "reviews"
+        readonly property string webUrl: tab === "inbox" ? "https://github.com/notifications"
+            : tab === "issues" ? "https://github.com/issues?q=" + encodeURIComponent(group?.search || "is:open assignee:@me")
+            : "https://github.com/pulls?q=" + encodeURIComponent((tile.activity.search || "is:pr is:open") + (mine ? " author:@me" : " review-requested:@me"))
+        onVisibleChanged: if (visible) {
+            filter.clear()
+            if (!tools.busy && !tools.editing && tools.page !== "receipt") tools.show("")
+            tab = tile.priority.tab ? tile.priority.tab
+                : tile.pushSuggestions.length ? "authored" : tile.activity.reviews?.count ? "reviews" : tile.activity.authored?.count ? "authored"
+                : tile.activity.issues?.count ? "issues" : tile.inboxEnabled ? "inbox" : "reviews"
+        }
+        onTabChanged: {
+            filter.clear()
+            list.positionViewAtBeginning()
+        }
+        implicitWidth: Math.min(530, tile.maxPanelWidth)
+        implicitHeight: Math.min(590, tile.maxPanelHeight)
         GlassSurface {
             id: glassFace
             anchors.fill: parent
@@ -118,112 +146,152 @@ ToolButton {
             palette.buttonText: tile.ink
             palette.text: tile.ink
             focus: true
-            Keys.onEscapePressed: popup.visible = false
+            Keys.onEscapePressed: { if (tools.page) tools.back(); else popup.visible = false }
             spacing: 12
             PanelHeader {
                 ink: tile.ink
                 tone: tile.tone
-                title: "GitHub"
-                subtitle: tile.data.total !== undefined ? Number(tile.data.total).toLocaleString(Qt.locale(), "f", 0) + " contributions this year" : tile.busy ? "Loading your activity…" : ""
+                title: tile.activity.login ? "GitHub  ·  @" + tile.activity.login : "GitHub"
+                subtitle: tile.activity.total !== undefined ? Number(tile.activity.total).toLocaleString(Qt.locale(), "f", 0) + " this year  ·  " + (tile.busy ? "Refreshing…" : "Updated " + Qt.formatTime(new Date(tile.activity.updated), "HH:mm")) : tile.busy ? "Loading your activity…" : ""
                 onCloseRequested: popup.visible = false
-                actions: IconButton {
+                actions: [
+                IconButton {
+                    ink: tile.ink
+                    tone: tile.accent
+                    primary: true
+                    visible: !tools.page
+                    enabled: !!tile.activity.login
+                    glyph: "folder"
+                    label: "Repos"
+                    tip: "Repositories, Actions and activity"
+                    onClicked: tools.show("repos")
+                },
+                IconButton {
                     ink: tile.ink
                     tone: tile.tone
                     glyph: "restart"
                     tip: tile.busy ? "Refreshing…" : "Refresh"
-                    enabled: !tile.busy
+                    enabled: !tile.busy && !tools.busy
                     onClicked: tile.refresh()
-                }
+                }]
+            }
+            GithubTools {
+                id: tools
+                tile: tile
             }
             ContributionGrid {
-                visible: tile.data.total !== undefined
+                visible: !tools.page && tile.activity.total !== undefined && popup.height >= 410
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(58, width * 7 / 53)
-                weeks: tile.data.weeks || []; ink: tile.ink
-            }
-            ColumnLayout {
-                visible: tile.pushSuggestions.length > 0
-                Layout.fillWidth: true
-                spacing: 2
-                SectionLabel {
-                    ink: tile.ink
-                    title: "Pushed, no pull request yet"
-                    count: tile.pushSuggestions.length
-                    countColor: tile.tone
-                }
-                Repeater {
-                    model: tile.pushSuggestions
-                    delegate: RowLayout {
-                        id: suggestion
-                        required property var modelData
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 4
-                        spacing: 10
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 1
-                            Label {
-                                Layout.fillWidth: true
-                                text: suggestion.modelData.branch
-                                textFormat: Text.PlainText
-                                elide: Text.ElideMiddle
-                                color: tile.ink
-                                font.pixelSize: 13
-                                font.weight: Font.Medium
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                text: suggestion.modelData.repo
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
-                                font.pixelSize: 12
-                                color: tile.muted
-                            }
-                        }
-                        IconButton {
-                            ink: tile.ink
-                            tone: tile.tone
-                            primary: true
-                            glyph: "external"
-                            label: "Open PR"
-                            onClicked: Qt.openUrlExternally(suggestion.modelData.url)
-                        }
-                    }
-                }
+                weeks: tile.activity.weeks || []; ink: tile.ink
             }
             Label { visible: !!tile.errorText; Layout.fillWidth: true; wrapMode: Text.Wrap; text: tile.errorText; color: tile.light ? "#b03a3a" : "#ff9e9e" }
             SegmentedTabs {
+                visible: !tools.page
                 Layout.topMargin: 4
                 ink: tile.ink
                 tone: tile.tone
-                current: popup.reviews ? "reviews" : "mine"
-                model: [
-                    {id: "reviews", label: "Review requests", count: tile.data.reviews?.count ?? "…"},
-                    {id: "mine", label: "My pull requests", count: tile.data.authored?.count ?? "…"}
-                ]
-                onPicked: id => popup.reviews = id === "reviews"
+                current: popup.tab
+                model: {
+                    const tabs = [
+                        {id: "reviews", label: "Reviews", count: tile.activity.reviews?.count ?? "…"},
+                        {id: "authored", label: "My PRs", count: tile.activity.authored?.count ?? "…"},
+                        {id: "issues", label: "Issues", count: tile.activity.issues?.count ?? "…"}
+                    ]
+                    if (tile.inboxEnabled)
+                        tabs.unshift({id: "inbox", label: "Inbox", count: tile.activity.inbox?.error ? "!" : tile.activity.inbox?.count ?? "…"})
+                    return tabs
+                }
+                onPicked: id => popup.tab = id
+            }
+            RowLayout {
+                visible: !tools.page
+                Layout.fillWidth: true
+                TextField {
+                    id: filter
+                    Layout.fillWidth: true
+                    color: tile.ink
+                    placeholderTextColor: tile.muted
+                    placeholderText: popup.tab === "inbox" ? "Filter by repository, reason or title" : "Filter by repository, title or label"
+                    selectByMouse: true
+                    leftPadding: 10
+                    background: Rectangle {
+                        radius: 7
+                        color: Qt.alpha(tile.ink, 0.045)
+                        border.color: filter.activeFocus ? tile.accent : Qt.alpha(tile.ink, 0.12)
+                    }
+                    onTextChanged: list.positionViewAtBeginning()
+                }
+                IconButton {
+                    visible: popup.mine && tile.pushSuggestions.length > 0
+                    ink: tile.ink
+                    tone: tile.accent
+                    primary: true
+                    glyph: "plus"
+                    label: "New PR (" + tile.pushSuggestions.length + ")"
+                    onClicked: tools.show("pushes", {})
+                }
+                IconButton {
+                    visible: popup.tab === "issues"
+                    ink: tile.ink
+                    tone: tile.accent
+                    glyph: "plus"
+                    label: "New issue"
+                    enabled: !!tile.activity.login
+                    onClicked: tools.show("choose")
+                }
             }
             ListView {
                 id: list
+                visible: !tools.page
                 Layout.fillWidth: true; Layout.fillHeight: true
                 clip: true
-                model: popup.reviews || !tile.commentCount ? popup.group?.rows || []
-                    : tile.pendingRows.concat(popup.group.rows.filter(pr => !tile.pendingRows.some(item => item.id === pr.id)))
+                model: {
+                    const query = filter.text.trim().toLowerCase()
+                    const pending = new Set(tile.pendingRows.map(pr => pr.id))
+                    const rank = pr => tile.prioritize && Priority.failed(pr) ? 0 : pending.has(pr.id) ? 1 : 2
+                    const rows = (popup.group?.rows || []).filter(item => !query ||
+                        [item.repo, item.reason, item.title, item.number, item.head, ...(item.labels || [])]
+                            .join(" ").toLowerCase().includes(query))
+                    return popup.mine ? rows.sort((a,b) => rank(a) - rank(b)) : rows
+                }
                 ScrollBar.vertical: ScrollBar {}
                 delegate: ToolButton {
                     HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                     required property var modelData
                     width: list.width
-                    readonly property bool hasPendingComments: !popup.reviews && tile.pendingRows.some(pr => pr.id === modelData.id)
+                    readonly property bool hasPendingComments: popup.mine && tile.pendingRows.some(pr => pr.id === modelData.id)
                     onClicked: {
-                        if (Qt.openUrlExternally(modelData.url) && !popup.reviews)
+                        if (Qt.openUrlExternally(modelData.url) && popup.mine)
                             tile.visited(modelData);
                     }
                     id: row
-                    ToolTip.visible: branches.truncated && (hovered || visualFocus)
-                    ToolTip.text: branches.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-                    ToolTip.delay: 500
+                    function openDetails() {
+                        tools.show(popup.prs ? "pr" : popup.tab === "issues" ? "issue" : "notification", modelData)
+                    }
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: row.openDetails()
+                    }
+                    Keys.onMenuPressed: openDetails()
+                    Accessible.name: modelData.title + ", " + modelData.repo
+                    ToolTip.visible: (hovered || visualFocus) && !tools.page && !moreButton.hovered
+                    ToolTip.text: [modelData.title, summary.branch, summary.review].filter(Boolean).join("\n").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                    ToolTip.delay: 750
                     padding: 8
+                    verticalPadding: popup.prs ? 12 : 8
+                    rightPadding: 42
+                    IconButton {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 5
+                        anchors.verticalCenter: parent.verticalCenter
+                        id: moreButton
+                        glyph: "more"
+                        ink: tile.ink
+                        tone: tile.accent
+                        tip: "More actions"
+                        onClicked: row.openDetails()
+                    }
                     background: Rectangle {
                         color: row.hasPendingComments ? Qt.alpha(tile.tone, row.hovered ? 0.16 : 0.09) : row.hovered ? Qt.alpha(tile.ink, 0.045) : "transparent"
                         radius: 8
@@ -232,64 +300,86 @@ ToolButton {
                     }
                     contentItem: ColumnLayout {
                         spacing: 4
-                        Text {
+                        PullRequestSummary {
+                            id: summary
+                            visible: !!row.modelData.head
                             Layout.fillWidth: true
-                            text: row.modelData.title; textFormat: Text.PlainText; elide: Text.ElideRight
-                            color: tile.ink; font.pixelSize: 13; font.weight: Font.Medium
+                            pr: row.modelData
+                            paletteSource: tile
+                            pending: row.hasPendingComments
                         }
                         Text {
-                            id: branches
+                            visible: !summary.visible
                             Layout.fillWidth: true
-                            visible: !!row.modelData.head && !!row.modelData.base
-                            text: visible ? row.modelData.head + " → " + row.modelData.base : ""
+                            text: row.modelData.title
                             textFormat: Text.PlainText
-                            elide: Text.ElideMiddle
-                            color: Qt.alpha(tile.ink, 0.82)
-                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                            color: tile.ink
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
                         }
-                        Label {
-                            visible: row.modelData.conflict === true
-                            text: "Merge conflict"
-                            color: tile.light ? "#b03a3a" : "#ff9e9e"
+                        Text {
+                            visible: !summary.visible
+                            Layout.fillWidth: true
+                            text: row.modelData.reason || row.modelData.labels?.join("  ·  ") || "Assigned to you"
+                            color: tile.accent
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
                             font.pixelSize: 12
-                            font.weight: Font.DemiBold
                         }
                         RowLayout {
+                            visible: !summary.visible
                             Layout.fillWidth: true
                             Text {
                                 Layout.fillWidth: true
-                                text: row.modelData.repo + " #" + row.modelData.number
-                                textFormat: Text.PlainText; elide: Text.ElideMiddle
-                                color: Qt.alpha(tile.ink, 0.72); font.pixelSize: 11
-                            }
-                            Text {
-                                visible: row.modelData.comments > 0
-                                text: row.modelData.comments === 1 ? "1 comment" : row.modelData.comments + " comments"
-                                color: row.hasPendingComments ? tile.tone : tile.muted
+                                text: row.modelData.repo + (row.modelData.number ? " #" + row.modelData.number : "")
+                                textFormat: Text.PlainText
+                                elide: Text.ElideMiddle
+                                color: tile.muted
                                 font.pixelSize: 11
-                                font.bold: row.hasPendingComments
-                            }
-                            Rectangle {
-                                width: 7; height: 7; radius: 4
-                                color: ({SUCCESS:"#39ad67", FAILURE:"#e96865", ERROR:"#e96865", PENDING:"#d3a546", EXPECTED:"#d3a546"})[row.modelData.checks] || Qt.alpha(tile.ink, 0.38)
                             }
                             Text {
-                                text: ({SUCCESS:"Passed", FAILURE:"Failed", ERROR:"Error", PENDING:"Pending", EXPECTED:"Waiting", NONE:"No checks"})[row.modelData.checks] || "No checks"
-                                color: tile.muted; font.pixelSize: 11
+                                text: row.modelData.updated ? Qt.formatDateTime(new Date(row.modelData.updated), "MMM d  HH:mm") : ""
+                                color: tile.muted
+                                font.pixelSize: 11
                             }
                         }
                     }
                 }
-                Label { anchors.centerIn: parent; visible: !list.count && tile.data.total !== undefined; text: popup.reviews ? "Nobody is waiting on your review." : "You have no open pull requests."; color: tile.muted }
+                Label {
+                    anchors.centerIn: parent
+                    width: parent.width - 16
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: !list.count && tile.activity.total !== undefined
+                    text: filter.text ? "No matching items." : popup.group?.error || ({
+                        inbox: popup.group?.limited ? "No matches in the latest 100 notifications." : "No unread notifications.",
+                        reviews: "Nobody is waiting on your review.",
+                        authored: "You have no open pull requests.",
+                        issues: "No open issues assigned to you."
+                    })[popup.tab]
+                    color: tile.muted
+                }
             }
-            IconButton {
-                visible: popup.group?.count > list.count
-                Layout.alignment: Qt.AlignRight
-                ink: tile.ink
-                tone: tile.tone
-                glyph: "external"
-                label: "View all " + (popup.group?.count ?? "") + " on GitHub"
-                onClicked: Qt.openUrlExternally("https://github.com/pulls?q=" + encodeURIComponent(tile.data.search + " " + (popup.reviews ? "review-requested:@me" : "author:@me")))
+            RowLayout {
+                visible: !tools.page
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: popup.group?.count > list.count ? "Showing " + list.count + " of " + popup.group.count
+                        : popup.tab === "inbox" ? (popup.group?.limited ? "Latest 100 before filtering" : "Unread notifications")
+                        : popup.tab === "issues" ? "Assigned to you" : popup.mine ? "Your open pull requests" : "Review requested"
+                    elide: Text.ElideRight
+                    color: tile.muted
+                    font.pixelSize: 12
+                }
+                IconButton {
+                    ink: tile.ink
+                    tone: tile.accent
+                    glyph: "external"
+                    label: "View on GitHub"
+                    onClicked: Qt.openUrlExternally(popup.webUrl)
+                }
             }
         }
     }

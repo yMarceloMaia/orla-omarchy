@@ -497,8 +497,10 @@ def main(action, *args):
     if action == "usage":
         os.execl(sys.executable, sys.executable, str(ROOT / "plugins/usage/usage.py"))
     if action == "github":
+        cfg = settings()
+        options = [] if cfg.get("plugin.orla.github.config.inbox", True) else ["--no-inbox"]
         os.execl(sys.executable, sys.executable, str(ROOT / "plugins/github/github.py"),
-                 settings().get("githubExcludedOrg") or "")
+                 cfg.get("githubExcludedOrg") or "", *options)
     if action in ("drop-check", "drop-open"):
         from gi.repository import GLib
         try:

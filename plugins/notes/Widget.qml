@@ -32,10 +32,10 @@ ToolButton {
         return Math.round((startOfDay(Date.now()) - startOfDay(time)) / 86400000);
     }
     // The list's date column: time today, weekday this week, a short date before that.
-    function listDate(time) {
+    function listDate(time, groupName = "") {
         const days = daysAgo(time);
         const date = new Date(time);
-        return days === 0 ? Qt.formatTime(date, "HH:mm") : days === 1 ? "Yesterday" : days < 7 ? Qt.formatDate(date, "dddd")
+        return days === 0 || groupName === "Yesterday" ? Qt.formatTime(date, "HH:mm") : days === 1 ? "Yesterday" : days < 7 ? Qt.formatDate(date, "dddd")
             : Qt.formatDate(date, "dd/MM/yy");
     }
     function section(note) {
@@ -505,15 +505,41 @@ ToolButton {
                                 id: group
                                 required property var modelData
                                 Layout.fillWidth: true
-                                Layout.bottomMargin: 10
+                                Layout.bottomMargin: 18
                                 spacing: 0
-                                Text {
-                                    Layout.leftMargin: 10
-                                    Layout.bottomMargin: 4
-                                    text: group.modelData.name
-                                    color: tile.host.ink
-                                    font.pixelSize: 13
-                                    font.weight: Font.Bold
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.bottomMargin: 5
+                                    implicitHeight: 30
+                                    radius: 6
+                                    color: Qt.alpha(tile.host.ink, tile.light ? 0.075 : 0.10)
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 9
+                                        anchors.rightMargin: 11
+                                        spacing: 7
+                                        Rectangle {
+                                            implicitWidth: 3
+                                            implicitHeight: 14
+                                            radius: 1.5
+                                            color: tile.tone
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: group.modelData.name
+                                            elide: Text.ElideRight
+                                            color: tile.host.ink
+                                            font.pixelSize: 13
+                                            font.weight: Font.DemiBold
+                                        }
+                                        Text {
+                                            text: group.modelData.notes.length
+                                            color: Qt.alpha(tile.host.ink, 0.7)
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                            font.features: { "tnum": 1 }
+                                        }
+                                    }
                                 }
                                 Repeater {
                                     model: group.modelData.notes
@@ -521,7 +547,7 @@ ToolButton {
                                         required property var modelData
                                         required property int index
                                         title: tile.service.title(modelData) || "New note"
-                                        date: tile.listDate(panel.view === "trash" ? modelData.deleted : modelData.updated)
+                                        date: tile.listDate(panel.view === "trash" ? modelData.deleted : modelData.updated, group.modelData.name)
                                         preview: tile.service.preview(modelData) || "No additional text"
                                         selected: modelData.id === panel.selected
                                         // Hairlines between rows, hidden around the selection, as in Notes.
@@ -783,7 +809,7 @@ ToolButton {
                 spacing: 8
                 Text {
                     text: row.date
-                    color: Qt.alpha(tile.host.ink, row.selected ? 0.75 : 0.6)
+                    color: Qt.alpha(tile.host.ink, row.selected ? 0.8 : 0.68)
                     font.pixelSize: 12
                     font.features: { "tnum": 1 }
                 }
@@ -792,7 +818,7 @@ ToolButton {
                     text: row.preview
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    color: Qt.alpha(tile.host.ink, row.selected ? 0.65 : 0.48)
+                    color: Qt.alpha(tile.host.ink, row.selected ? 0.76 : 0.63)
                     font.pixelSize: 12
                 }
             }

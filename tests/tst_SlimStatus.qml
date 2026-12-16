@@ -30,6 +30,9 @@ TestCase {
         compare(SlimStatus.status("orla.tray", {files: {count: 2}}).count, 2);
         compare(SlimStatus.status("orla.github", {pushSuggestions: [{}]}).count, 1);
         compare(SlimStatus.status("orla.clickup", {tasks: [{}, {}]}).count, 2);
+        const clickup = SlimStatus.status("orla.clickup", {tasks: [{}, {}], overdueCount: 1});
+        compare(clickup.count, 1);
+        verify(clickup.alert);
     }
 
     function test_github_comments() {
@@ -38,6 +41,10 @@ TestCase {
         compare(state().count, 2);
         verify(state().alert);
         github.commentCount = 0;
+        github.unreadCount = 4;
+        compare(state().count, 4);
+        verify(!state().alert);
+        github.unreadCount = 0;
         compare(state().count, 1);
         verify(!state().alert);
     }

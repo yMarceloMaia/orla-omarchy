@@ -2,12 +2,29 @@ import QtQuick
 import QtCore as Core
 import Quickshell
 import Quickshell.Io
+import "Priority.js" as Priority
 
 Item {
     id: service
     required property var host
     readonly property bool busy: githubFetch.running
+    readonly property bool inboxEnabled: host.cfg["plugin.orla.github.config.inbox"] !== false
+    property bool initialized: false
+    Component.onCompleted: initialized = true
+    property bool refreshQueued: false
+    function reloadFilters() {
+        if (!initialized) return;
+        githubData = {};
+        pushSuggestions = [];
+        pushCandidates = [];
+        githubBaseline = null;
+        if (busy) refreshQueued = true;
+        else refresh();
+    }
+    onInboxEnabledChanged: reloadFilters()
+    onExcludedOrgChanged: reloadFilters()
     function refresh() {
+        if (busy) { refreshQueued = true; return; }
         githubFetch.running = true;
         scanPushes(true);
     }
@@ -39,6 +56,20 @@ Item {
         id: commentState
         location: "file://" + Quickshell.statePath("orla-github.ini")
         property string saved: "{}"
+        property string favorites: "{}"
+    }
+    readonly property var pins: {
+        try { return JSON.parse(commentState.favorites) || {}; }
+        catch (_) { return {}; }
+    }
+    readonly property var favorites: (Array.isArray(pins[githubData.login]) ? pins[githubData.login] : []).filter(repo =>
+        repo.split("/")[0].toLowerCase() !== excludedOrg.toLowerCase())
+    function togglePin(repo) {
+        if (!githubData.login) return;
+        const next = Object.assign({}, pins);
+        const old = Array.isArray(next[githubData.login]) ? next[githubData.login] : [];
+        next[githubData.login] = old.includes(repo) ? old.filter(value => value !== repo) : [repo].concat(old);
+        commentState.favorites = JSON.stringify(next);
     }
     readonly property var seen: {
         try { return JSON.parse(commentState.saved) || {}; }
@@ -57,10 +88,25 @@ Item {
     }
     property var githubBaseline: null
     property double githubSince: 0
+    function notifyNew(before, after, label) {
+        const ids = new Set(before.map(item => item.id));
+        const count = after.filter(item => !ids.has(item.id)).length;
+        if (count) Quickshell.execDetached(["notify-send", "--app-name=Orla", "--", "GitHub", label + " · " + count]);
+    }
     function updateGithub(result) {
         const previous = githubBaseline;
         const watching = host.cfg.githubAlerts !== false;
         const current = result.alerts;
+        if (previous && previous.login === result.login) {
+            if (host.cfg["plugin.orla.github.config.checks"])
+                notifyNew(previous.authored.rows.filter(Priority.failed), result.authored.rows.filter(Priority.failed), "PRs needing attention");
+            if (host.cfg["plugin.orla.github.config.reviews"])
+                notifyNew(previous.reviews.rows, result.reviews.rows, "New review requests");
+            if (host.cfg["plugin.orla.github.config.mentions"] && previous.inbox && !previous.inbox.error && result.inbox && !result.inbox.error) {
+                const mentions = group => group.rows.filter(row => ["Mention", "Team mention"].includes(row.reason));
+                notifyNew(mentions(previous.inbox), mentions(result.inbox), "New mentions");
+            }
+        }
         if (watching && previous && previous.login === result.login) {
             for (const [url, pr] of Object.entries(current)) {
                 const old = previous.alerts[url];
@@ -75,19 +121,24 @@ Item {
                     Quickshell.execDetached(["notify-send", "--app-name=Orla", "--", pr.repo + " #" + pr.number, messages.join(" · ")]);
             }
         }
-        githubBaseline = watching ? result : null;
+        githubBaseline = result;
         githubSince = Date.now();
         githubData = result;
     }
-    readonly property bool githubWatching: host.cfg.githubAlerts !== false
+    readonly property bool githubWatching: host.cfg.githubAlerts !== false || !!host.cfg["plugin.orla.github.config.checks"]
+        || !!host.cfg["plugin.orla.github.config.reviews"] || !!host.cfg["plugin.orla.github.config.mentions"]
     onGithubWatchingChanged: githubBaseline = null
     property string githubError: ""
     Process {
         id: githubFetch
         command: [host.helper, "github"]
+        onExited: if (service.refreshQueued) {
+            service.refreshQueued = false;
+            Qt.callLater(service.refresh);
+        }
         stdout: StdioCollector {
             onStreamFinished: {
-                if (!text.trim()) return;
+                if (service.refreshQueued || !text.trim()) return;
                 const result = JSON.parse(text);
                 service.githubError = result.error || "";
                 if (!result.error) service.updateGithub(result);
