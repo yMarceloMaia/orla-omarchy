@@ -8,6 +8,17 @@ without leaving the dock.
 
 [Install](#install) · [Layouts](#layouts) · [Widgets](#widgets) · [Privacy](#privacy-and-permissions) · [Update](#update) · [Remove](#remove)
 
+## What’s new in 1.2.0
+
+- **[GitHub Activity](#github-activity)** brings notifications, assigned issues,
+  PR reviews and workflow runs into the dock. Right-click a PR to inspect
+  unresolved conversations. Select a month in Activity to explore its totals.
+- **[ClickUp](#clickup)** separates assigned tasks from recently updated
+  tasks you follow. Expand a task for comments and checklist progress.
+- **Notes** groups entries under clearer date headings with note counts.
+- **Raised 3D** uses the theme palette for icon and widget backgrounds.
+  **Slim** reflects GitHub priorities and overdue ClickUp tasks.
+
 ## What’s new in 1.1.2
 
 - Docker Manager offers **Open LazyDocker** when Docker denies access.
@@ -249,6 +260,11 @@ calendar, run `"$ORLA" set githubExcludedOrg '"example-org"'`, then click
 **Refresh**. Clear it with `"$ORLA" set githubExcludedOrg '""'`.
 
 ### ClickUp
+
+Group tasks by due date, priority or status. The second tab shows open tasks
+you created or watch that changed in the last 14 days and are assigned
+elsewhere or unassigned. Expand a task to see recent comments. Time in the
+current status requires the ClickUp **Total time in Status** ClickApp.
 
 Create a personal token in ClickUp. Run the setup command in a terminal,
 enter the numeric workspace ID from the ClickUp URL and paste the token at
