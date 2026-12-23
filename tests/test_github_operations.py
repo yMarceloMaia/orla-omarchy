@@ -1,6 +1,7 @@
 """Mock all remote operations, especially requests that would change GitHub."""
 from datetime import date
 import json
+import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -22,6 +23,37 @@ def reply(data):
     return subprocess.CompletedProcess([], 0, json.dumps(data))
 
 
+@patch.dict(os.environ, {"GH_TOKEN": "", "GITHUB_TOKEN": ""})
+@patch("subprocess.run")
+class Credentials(unittest.TestCase):
+    def test_switch_after_login_check(self, run):
+        def gh(command, **kwargs):
+            if command[1] == "auth":
+                return subprocess.CompletedProcess(command, 0, "first-token\n")
+            self.assertEqual(kwargs["env"]["GH_TOKEN"], "first-token")
+            self.assertNotIn("first-token", str(command))
+            if command[-1] == "user":
+                os.environ["GH_TOKEN"] = "second-token"
+                return reply(dict(login="demo"))
+            return reply({})
+
+        run.side_effect = gh
+        request(dict(BASE, op="close"))
+        self.assertEqual(run.call_count, 3)
+        self.assertIn("PATCH", run.call_args.args[0])
+
+    def test_missing_credential_stops_before_api(self, run):
+        for status, output in [(0, " "), (1, "private")]:
+            run.reset_mock()
+            run.return_value = subprocess.CompletedProcess([], status, output, "private")
+            with self.assertRaisesRegex(RequestError, "credential") as error:
+                request(dict(BASE, op="close"))
+            self.assertNotIn("private", str(error.exception))
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0], ["gh", "auth", "token", "--hostname", "github.com"])
+
+
+@patch.dict(os.environ, {"GH_TOKEN": "test-token"})
 @patch("subprocess.run")
 class Operations(unittest.TestCase):
     def test_account_changed(self, run):

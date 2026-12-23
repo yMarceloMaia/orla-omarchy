@@ -1,5 +1,7 @@
 """One on-demand GitHub panel request per process. Read requests from stdin."""
+from functools import partial
 import json
+import os
 import re
 import sqlite3
 import subprocess
@@ -14,11 +16,26 @@ class RequestError(Exception):
     pass
 
 
-def api(path, method="GET", payload=None):
+def authenticated_api():
+    # Pin the account for this request even if gh auth switch runs mid-operation.
+    env = os.environ.copy()
+    env.pop("GH_DEBUG", None)
+    token = env.get("GH_TOKEN") or env.pop("GITHUB_TOKEN", None)
+    if not token:
+        result = subprocess.run(["gh", "auth", "token", "--hostname", "github.com"],
+                                env=env.copy(), capture_output=True, text=True, timeout=18)
+        token = result.stdout.strip() if result.returncode == 0 else ""
+    if not token.strip():
+        raise RequestError("GitHub credential unavailable. Check gh login.")
+    env["GH_TOKEN"] = token
+    return partial(call_api, env)
+
+
+def call_api(env, path, method="GET", payload=None):
     command = ["gh", "api", "--hostname", "github.com", "--method", method, path]
     if payload is not None:
         command.extend(["--input", "-"])
-    result = subprocess.run(command, input=json.dumps(payload) if payload is not None else "",
+    result = subprocess.run(command, env=env, input=json.dumps(payload) if payload is not None else "",
                             capture_output=True, text=True, timeout=18)
     if result.returncode:
         error = result.stderr.lower()
@@ -67,7 +84,7 @@ def local_projects(excluded):
     return rows
 
 
-def workflows(path, branch):
+def workflows(api, path, branch):
     query = "?per_page=20" + ("&branch=" + quote(branch, safe="") if branch else "")
     rows = []
     for run in api(path + "/actions/runs" + query)["workflow_runs"]:
@@ -82,7 +99,7 @@ def workflows(path, branch):
     return rows
 
 
-def overview(path):
+def overview(api, path):
     repo = api(path)
     releases = api(path + "/releases?per_page=5")
     release = next((r for r in releases if not r["draft"] and not r["prerelease"]), None)
@@ -100,14 +117,15 @@ def request(data):
     if not allowed(repo, excluded):
         raise RequestError("Use owner/repository and check your organization filter.")
     path = "repos/" + repo
+    api = authenticated_api()
     if api("user")["login"] != data["login"]:
         raise RequestError("GitHub account changed. Refresh before continuing.")
     if op == "repo":
-        return overview(path)
+        return overview(api, path)
     if op == "traffic":
         return {metric: api(path + "/traffic/" + metric)["count"] for metric in ("views", "clones")}
     if op == "actions":
-        return dict(rows=workflows(path, data.get("branch", "")))
+        return dict(rows=workflows(api, path, data.get("branch", "")))
     if op == "create":
         title = data["title"].strip()
         if not title:
