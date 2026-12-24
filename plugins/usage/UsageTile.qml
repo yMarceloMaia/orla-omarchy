@@ -32,7 +32,7 @@ ToolButton {
     required property color ink
     required property color surface
     property bool glass: false
-    property real glassOpacity: 0.5
+    property real glassOpacity: 0.72
     property real panelRadius: 14
     signal refresh()
     readonly property bool opened: details.visible

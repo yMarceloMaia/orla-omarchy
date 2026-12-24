@@ -124,7 +124,8 @@ Matches the system bar’s thickness, with a 22 px minimum. Monochrome widget ic
 ### Appearance options
 
 **Bar**, **3D Shelf** and **Notch** support Classic, Glass, Paper and Neon.
-For Glass, adjust transparency under **Appearance**. Background blur depends
+For Glass, adjust transparency under **Appearance**. Turn off **Panels follow
+the dock's glass** to set **Panel transparency** separately, from solid (0%) up. Background blur depends
 on the compositor. Bar and 3D Shelf also support **Fill screen edge**.
 
 In **Slim**, choose **Line**, **Dot** or **Pill** under **Window indicator**.
@@ -169,7 +170,7 @@ Restore all minimized windows** or run `"$ORLA" recover`. For manual access,
 ## Widgets
 
 Open **Dock settings → Widgets**. A fresh installation enables **File Tray**
-and **Media Player**. The other twelve widgets are optional.
+and **Media Player**. The other thirteen widgets are optional.
 
 | Widget | What it does |
 | --- | --- |
@@ -184,6 +185,7 @@ and **Media Player**. The other twelve widgets are optional.
 | [ClickUp](#clickup) | Browse assigned open tasks and subtasks, search them or open the workspace inbox. |
 | [Claude and Codex Usage](#claude-and-codex-usage) | Check usage limits for locally signed-in CLI accounts. |
 | [Docker Manager](#docker-manager) | Inspect containers, Compose groups, resource use, ports, logs and health checks. |
+| [HTTP Client](#http-client) | Send HTTP, GraphQL, WebSocket and SSE requests, organized in workspaces, environments and collections. Right-click to switch to icon mode. |
 | [VPN Manager](#vpn-manager) | Connect to OpenVPN 3 profiles and inspect connection status. |
 | [Project Commands](projects/README.md) | Run trusted project commands, follow logs and inspect ports. |
 | [Project Resources](projects/README.md) | Track processes, CPU, memory and disk activity by project. |
@@ -316,6 +318,48 @@ Install [OpenVPN 3 Linux](https://github.com/OpenVPN/openvpn3-linux).
 Use **Add profile…** for a trusted `.ovpn` or `.conf` file. **Connect**
 shows progress and live logs. Browser authentication and interactive terminal
 sign-in are available for profiles that require them.
+### HTTP Client
+
+Type a URL in the compact panel and press **Enter**, or paste a cURL command.
+**Ctrl+Shift+E** switches to the expanded mode with collections, history,
+tabs and a resizable response. To open it from anywhere, bind
+`omarchy-shell orla-http toggle` to a shortcut.
+
+Requires Python 3.11 and libcurl. WebSocket needs libcurl 8.11. Scripts need
+`quickjs-ng` and `bubblewrap`, YAML imports need `python-yaml`, file dialogs
+need Zenity, and the system keyring needs `secret-tool`.
+
+- **Inheritance** goes from workspace to environment, collection, folder and
+  request. The closest value wins, for the base URL, variables, headers,
+  authentication and settings. Write variables as `{{name}}`. Generated ones
+  are `{{$guid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}` and `{{$randomInt}}`.
+- **Login tokens**: under **Tests → Save from the response**, save a JSON path
+  such as `data.token` to a variable and use it as `{{accessToken}}`. You can
+  also right-click a line of a JSON response.
+- **Protect** on an environment asks before POST, PUT, PATCH, DELETE, CONNECT
+  and GraphQL mutations. New workspaces have it on for Production.
+- **Import** reads cURL, Postman 2.x, Insomnia 4 and 5, OpenAPI 3.0 and 3.1,
+  and Orla exports, from a file, pasted text or an address. cURL commands are
+  parsed and never run. Imported scripts stay off until you turn them on.
+- **Export** writes Orla or Postman 2.1 files, without credentials unless you
+  ask for them.
+- **Scripts** use a subset of Postman's `pm` API: variables, `pm.request`,
+  `pm.response`, `pm.test` and `pm.expect`. They have no network or file access.
+- HTML previews show text and structure only, and load nothing.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+Enter / Ctrl+. | Send / stop |
+| Ctrl+L, Ctrl+K, F6 | Go to the URL, the request search, the next pane |
+| Ctrl+T, Ctrl+W, Ctrl+Tab | New, close and next tab |
+| Alt+1 … Alt+7 | Sections of the request |
+| Ctrl+S, Ctrl+I, Ctrl+E | Save, import, next environment |
+| Ctrl+F, Ctrl+Shift+F | Find, format the body |
+
+Each request runs in its own process, which ends with the response. Closing
+the panel ends WebSocket, SSE and collection runs. A plain request finishes
+within its timeout.
+
 
 In-panel username and password entry requires the OpenVPN 3 Python bindings.
 **Remember this login** requires `secret-tool` and a Secret Service provider.
@@ -344,6 +388,7 @@ notifications may also be visible during screen sharing.
 Enable only the integrations you use. Review third-party widget code before
 placing it in `~/.config/orla/plugins/`. Keep tokens, private project names
 and screenshots of personal data out of bug reports.
+| HTTP Client | Workspaces, history and cookies live under `$XDG_STATE_HOME/orla/http/`, readable only by you. Credentials go to the system keyring, or to `secrets.json` there without one. Text you write in request bodies and URLs is stored as typed, so use `{{variables}}` for passwords. The latest 40 response bodies stay in `~/.cache/orla/http/`. |
 
 ## Update
 

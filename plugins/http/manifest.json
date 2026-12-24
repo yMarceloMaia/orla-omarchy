@@ -1,0 +1,10 @@
+{
+  "apiVersion": 1,
+  "id": "orla.http",
+  "name": "HTTP Client",
+  "widget": "Widget.qml",
+  "service": "Service.qml",
+  "setting": "plugin.orla.http.enabled",
+  "defaultEnabled": false,
+  "order": 60
+}

@@ -12,7 +12,7 @@ UsageTile {
     surface: host.background
     panelRadius: host.panelRadius ?? 14
     glass: !!host.glass
-    glassOpacity: host.glassOpacity ?? 0.5
+    glassOpacity: host.glassOpacity ?? 0.72
     profile: host.cfg.usageCompact === true ? "Claude" : (host.cfg.usageCompact || "all")
     summaryPeriod: host.preference("summaryPeriod", "Weekly")
     onSelectSummaryPeriod: period => host.savePreference("summaryPeriod", period)

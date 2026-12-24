@@ -132,7 +132,7 @@ ToolButton {
             ink: tile.host.ink
             background: tile.host.background
             glass: !!tile.host.glass
-            glassOpacity: tile.host.glassOpacity ?? 0.5
+            glassOpacity: tile.host.glassOpacity ?? 0.72
         }
         ColumnLayout {
             anchors.fill: parent

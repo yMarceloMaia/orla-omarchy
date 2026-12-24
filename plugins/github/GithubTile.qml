@@ -27,7 +27,7 @@ ToolButton {
     required property color ink
     required property color surface
     property bool glass: false
-    property real glassOpacity: 0.5
+    property real glassOpacity: 0.72
     property real panelRadius: 12
     property var pushSuggestions: []
     property var pendingRows: []

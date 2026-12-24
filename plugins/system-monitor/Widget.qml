@@ -179,7 +179,7 @@ ToolButton {
             ink: widget.host.ink
             background: widget.host.background
             glass: !!widget.host.glass
-            glassOpacity: widget.host.glassOpacity ?? 0.5
+            glassOpacity: widget.host.glassOpacity ?? 0.72
         }
         ColumnLayout {
             id: readings

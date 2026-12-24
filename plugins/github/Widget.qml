@@ -12,7 +12,7 @@ GithubTile {
     surface: host.background
     panelRadius: host.panelRadius ?? 12
     glass: !!host.glass
-    glassOpacity: host.glassOpacity ?? 0.5
+    glassOpacity: host.glassOpacity ?? 0.72
     readonly property bool manualCompact: host.cfg.githubCompact === true
     readonly property int dockExtraWidth: manualCompact ? 0 : 105
     compact: manualCompact || host.compact === true

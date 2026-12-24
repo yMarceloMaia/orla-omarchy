@@ -15,7 +15,7 @@ Item {
     readonly property color notice: status.badgeColor || (status.alert ? Commons.Color.bar.active : Commons.Color.bar.text)
     readonly property string glyph: ({
         "orla.clickup": "\uf0ae", "orla.clock": "\uf017", "orla.docker": "\uf308",
-        "orla.github": "\uf09b", "orla.media": "\uf001", "orla.notes": "\uf249",
+        "orla.github": "\uf09b", "orla.http": "\uf0ec", "orla.media": "\uf001", "orla.notes": "\uf249",
         "orla.project-commands": "\uf120", "orla.project-monitor": "\uf108",
         "orla.reminders": "\uf0f3", "orla.status": "\uf1de", "orla.system-monitor": "\uf201",
         "orla.tray": "\uf01c", "orla.usage": "\uf0e4", "orla.vpn": "\uf023"

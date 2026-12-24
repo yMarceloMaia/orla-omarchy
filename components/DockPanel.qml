@@ -82,7 +82,7 @@ PanelWindow {
         ink: panel.host.ink
         background: panel.host.background
         glass: !!panel.host.glass
-        glassOpacity: panel.host.glassOpacity ?? 0.5
+        glassOpacity: panel.host.glassOpacity ?? 0.72
     }
     ColumnLayout {
         id: frame

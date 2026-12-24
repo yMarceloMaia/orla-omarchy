@@ -77,7 +77,7 @@ MediaTile {
 
             edge: Math.max(50, widget.edge)
             ink: widget.ink
-            surface: widget.host.glass ? Qt.alpha(widget.host.background, Math.min(0.94, Math.max(0.55, (widget.host.glassOpacity ?? 0.5) + 0.22))) : widget.host.background
+            surface: widget.host.glass ? Qt.alpha(widget.host.background, widget.host.glassOpacity ?? 0.72) : widget.host.background
             radius: widget.host.panelRadius ?? Math.min(12, edge / 4)
             compact: false
             accent: widget.accent

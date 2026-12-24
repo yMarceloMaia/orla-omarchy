@@ -151,8 +151,15 @@ Item {
     readonly property real glassOpacity: 1 - previewGlassTransparency / 100
     // Hyprland skips blur behind nearly invisible pixels, so the glass fill keeps a faint floor even at 100%.
     readonly property real glassFill: Math.max(0.05, glassOpacity)
-    // Panels and menus follow Orla's glass, and only where Hyprland blurs (Omarchy's Windows glass turns blur on).
-    readonly property bool panelGlass: (glassFinish || !!cfg.glass) && !!state.visuals?.blur
+    // Panels and menus follow the dock's glass unless they have a transparency of their own, and turn to glass
+    // only where Hyprland blurs (Omarchy's Windows glass turns blur on). They hold text, so by default they stay
+    // a little more solid than the dock.
+    readonly property bool panelsFollowDock: !Number.isFinite(cfg.panelGlassTransparency)
+    readonly property real followedPanelTransparency: !glassFinish && !cfg.glass ? 0 : 100 * (1 - Math.min(0.94, Math.max(0.55, glassOpacity + 0.22)))
+    readonly property real panelGlassTransparency: panelsFollowDock ? followedPanelTransparency : Math.max(0, Math.min(100, cfg.panelGlassTransparency))
+    readonly property real previewPanelTransparency: !panelsFollowDock && settingsLoader.item?.visible ? settingsLoader.item.panelGlassPreviewTransparency : panelGlassTransparency
+    readonly property bool panelGlass: previewPanelTransparency > 0 && !!state.visuals?.blur
+    readonly property real panelGlassFill: Math.max(0.05, 1 - previewPanelTransparency / 100)
     readonly property color glassTop: Qt.tint(background, Qt.alpha(ink, 0.09))
     readonly property color glassBottom: background
     readonly property color glassFace: Qt.darker(background, 1.22)
@@ -1334,7 +1341,7 @@ Item {
                             readonly property var omarchyShell: root.shell
                             readonly property var barWidgetRegistry: root.barWidgetRegistry
                             readonly property bool glass: root.panelGlass
-                            readonly property real glassOpacity: root.glassOpacity
+                            readonly property real glassOpacity: root.panelGlassFill
                             readonly property int edge: panel.iconSize
                             readonly property int preferredEdge: panel.preferredIconSize
                             readonly property int extent: panel.extent
@@ -1466,7 +1473,7 @@ Item {
                     ink: root.ink
                     background: root.background
                     glass: root.panelGlass
-                    glassOpacity: root.glassOpacity
+                    glassOpacity: root.panelGlassFill
                 }
                 Instantiator {
                     model: panel.overflowItems
@@ -1535,7 +1542,7 @@ Item {
                     ink: root.ink
                     background: root.background
                     glass: root.panelGlass
-                    glassOpacity: root.glassOpacity
+                    glassOpacity: root.panelGlassFill
                 }
                 popupType: Popup.Item
                 Item {
@@ -1590,7 +1597,7 @@ Item {
                     title: "Recent documents"
                     padding: 7
                     width: Math.min(292, panel.screen.width - 12)
-                    background: GlassSurface { radius: 12; ink: root.ink; background: root.background; glass: root.panelGlass; glassOpacity: root.glassOpacity }
+                    background: GlassSurface { radius: 12; ink: root.ink; background: root.background; glass: root.panelGlass; glassOpacity: root.panelGlassFill }
                     enabled: panel.documents.length > 0
                     Instantiator {
                         model: panel.documents
@@ -1854,6 +1861,8 @@ Item {
                 glassOutline: root.glassOutline
                 glassOpacity: root.glassOpacity
                 glassTransparency: root.glassTransparency
+                panelGlassTransparency: root.panelGlassTransparency
+                blurAvailable: !!root.state.visuals?.blur
                 dockRounding: root.dockRounding
                 dockExtraThickness: root.dockExtraThickness
                 color: root.background

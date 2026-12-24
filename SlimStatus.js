@@ -20,6 +20,8 @@ function status(id, widget) {
             return {count: widget.priority.count, alert: ["failure", "comments"].includes(widget.priority.kind), badgeColor: widget.badgeColor};
         return widget.commentCount > 0 ? {count: widget.commentCount, alert: true}
             : {count: widget.unreadCount || widget.pushSuggestions?.length};
+    case "orla.http":
+        return {running: widget.running, alert: widget.failed};
     case "orla.docker":
         return {running: widget.activeCount > 0};
     case "orla.project-monitor":

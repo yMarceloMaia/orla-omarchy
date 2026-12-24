@@ -15,10 +15,14 @@ FloatingWindow {
     required property color glassOutline
     required property real glassOpacity
     required property real glassTransparency
+    required property real panelGlassTransparency
+    required property bool blurAvailable
+    readonly property bool panelsFollowDock: !Number.isFinite(cfg.panelGlassTransparency)
     required property int dockExtraThickness
     property real dockRounding: 21
     readonly property real roundingPreview: roundingSlider.value
     readonly property real glassPreviewTransparency: glassSlider.value
+    readonly property real panelGlassPreviewTransparency: panelGlassSlider.value
     required property var catalog
     required property var cfg
     signal edited(string key, var value)
@@ -483,6 +487,28 @@ FloatingWindow {
                             text: "Translucent background"
                             checked: page.cfg.glass ?? true
                             onClicked: page.edited("glass", checked)
+                        }
+                        SettingsToggle {
+                            text: "Panels follow the dock's glass"
+                            checked: page.panelsFollowDock
+                            // One key holds both choices: a number is the panels' own transparency, starting from how they look now.
+                            onClicked: page.edited("panelGlassTransparency", checked ? null : Math.round(page.panelGlassTransparency))
+                        }
+                        SettingsRange {
+                            id: panelGlassSlider
+                            visible: !page.panelsFollowDock
+                            label: "Panel transparency"
+                            unit: "%"
+                            setting: "panelGlassTransparency"
+                            savedValue: page.panelGlassTransparency
+                            from: 0; to: 100; stepSize: 1
+                        }
+                        SettingsLabel {
+                            visible: !page.blurAvailable && !page.panelsFollowDock
+                            Layout.fillWidth: true
+                            text: "Panels stay solid while background blur is off in Hyprland."
+                            color: page.muted
+                            wrapMode: Text.WordWrap
                         }
                         SettingsDivider {}
                         ColumnLayout {
