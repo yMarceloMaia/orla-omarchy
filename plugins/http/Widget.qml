@@ -129,6 +129,7 @@ ToolButton {
         raised: tile.host.cfg.tileFill === "raised"
         vertical: tile.host.vertical
         leftEdge: tile.host.leftEdge
+        topEdge: tile.host.topEdge === true
     }
 
     DockPanel {

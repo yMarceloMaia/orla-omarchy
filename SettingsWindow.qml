@@ -403,7 +403,7 @@ FloatingWindow {
                                 Layout.preferredWidth: 1
                                 SettingsLabel { heading: true; text: "Position" }
                                 SettingsChoices {
-                                    options: [["left", "Left"], ["bottom", "Bottom"], ["right", "Right"]]
+                                    options: [["left", "Left"], ["top", "Top"], ["bottom", "Bottom"], ["right", "Right"]]
                                     setting: "position"
                                     selected: page.cfg.position || "bottom"
                                 }

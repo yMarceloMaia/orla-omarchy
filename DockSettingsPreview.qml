@@ -28,8 +28,9 @@ Rectangle {
     required property color glassOutline
     required property real glassOpacity
 
-    readonly property bool vertical: position !== "bottom"
+    readonly property bool vertical: position === "left" || position === "right"
     readonly property bool leftEdge: position === "left"
+    readonly property bool topEdge: position === "top"
     readonly property bool slim: dockLayout === "slim"
     readonly property bool omarchyLayout: slim || dockLayout === "omarchy"
     readonly property bool notch: dockLayout === "notch"
@@ -78,8 +79,8 @@ Rectangle {
     }
 
     Text {
-        anchors.top: parent.top
-        anchors.topMargin: 13
+        // On the side the dock leaves free.
+        y: preview.topEdge ? parent.height - height - 13 : 13
         anchors.horizontalCenter: parent.horizontalCenter
         text: "Live preview"
         font.pixelSize: 11
@@ -97,7 +98,7 @@ Rectangle {
         height: preview.vertical ? longEdge : shortEdge
         readonly property int margin: preview.omarchyLayout || preview.notch ? 0 : 12
         x: !preview.vertical ? (preview.width - width) / 2 : preview.leftEdge ? margin : preview.width - width - margin
-        y: preview.vertical ? (preview.height - height) / 2 : preview.height - height - margin
+        y: preview.vertical ? (preview.height - height) / 2 : preview.topEdge ? margin : preview.height - height - margin
 
         Rectangle {
             anchors.fill: parent
@@ -119,6 +120,7 @@ Rectangle {
                     visible: preview.dockDepth
                     vertical: preview.vertical
                     leftEdge: preview.leftEdge
+                    topEdge: preview.topEdge
                     radius: parent.radius
                     color: Qt.darker(preview.base, 1.45)
                 }
@@ -145,6 +147,7 @@ Rectangle {
             sourceComponent: DockShelf {
                 vertical: preview.vertical
                 leftEdge: preview.leftEdge
+                topEdge: preview.topEdge
                 depth: (preview.vertical ? 10 : 15) + preview.extraEdge
                 raisedEdge: preview.dockDepth
                 rounding: preview.rounding
@@ -166,6 +169,7 @@ Rectangle {
                 opacity: preview.fillOpacity
                 vertical: preview.vertical
                 leftEdge: preview.leftEdge
+                topEdge: preview.topEdge
                 contentLength: icons.implicitWidth + 8
             }
         }

@@ -3,6 +3,7 @@ import QtQuick
 Canvas {
     required property bool vertical
     required property bool leftEdge
+    property bool topEdge: false
     required property real contentLength
 
     required property var colors
@@ -13,6 +14,7 @@ Canvas {
     onContentLengthChanged: requestPaint()
     onVerticalChanged: requestPaint()
     onLeftEdgeChanged: requestPaint()
+    onTopEdgeChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
     onVisibleChanged: if (visible) requestPaint()
@@ -26,6 +28,9 @@ Canvas {
         if (vertical) {
             ctx.translate(leftEdge ? width : 0, leftEdge ? 0 : height);
             ctx.rotate(leftEdge ? Math.PI / 2 : -Math.PI / 2);
+        } else if (topEdge) {
+            ctx.translate(0, height);
+            ctx.scale(1, -1);
         }
 
         // Draw from the screen edge inward, keeping the flat top over the icons.
@@ -44,7 +49,7 @@ Canvas {
         ctx.closePath();
         // Map the bar's screen-space gradient into the rotated canvas.
         const along = vertical && !horizontal;
-        const reverse = vertical && (along ? !leftEdge : leftEdge);
+        const reverse = vertical ? (along ? !leftEdge : leftEdge) : topEdge;
         const fill = along ? ctx.createLinearGradient(0, 0, length, 0)
                            : ctx.createLinearGradient(0, 0, 0, depth);
         for (let i = 0; i < colors.length; ++i)

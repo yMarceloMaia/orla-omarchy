@@ -9,6 +9,7 @@ GithubTile {
     inboxEnabled: host.service.inboxEnabled
     vertical: host.vertical
     leftEdge: host.leftEdge
+    topEdge: host.topEdge === true
     surface: host.background
     panelRadius: host.panelRadius ?? 12
     glass: !!host.glass

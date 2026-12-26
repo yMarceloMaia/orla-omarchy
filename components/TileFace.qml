@@ -13,6 +13,7 @@ Rectangle {
     property bool raised: false
     property bool vertical: false
     property bool leftEdge: false
+    property bool topEdge: false
     radius: 10
     color: active ? Qt.tint(surface, Qt.alpha(tone, hovered ? 0.22 : 0.17))
                   : Qt.tint(surface, Qt.alpha(ink, hovered ? 0.10 : 0.04))
@@ -27,5 +28,6 @@ Rectangle {
         tone: face.tone
         vertical: face.vertical
         leftEdge: face.leftEdge
+        topEdge: face.topEdge
     }
 }

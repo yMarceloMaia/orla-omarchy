@@ -256,7 +256,7 @@ Item {
                 id: transition
                 screen: panel.screen
                 accent: root.focusAccent
-                verticalDock: root.cfg.position !== "bottom"
+                verticalDock: panel.vertical
                 armed: root.motion && !panel.fullscreen
                 onRestoreReady: address => root.cmd("focus", address)
             }
@@ -310,7 +310,7 @@ Item {
                 const center = tile.mapToItem(panel.contentItem, tile.width / 2, tile.height / 2);
                 const cx = panel.vertical ? (root.cfg.position === "left" ? panel.extent / 2 : panel.screen.width - panel.extent / 2)
                                           : (panel.screen.width - panel.width) / 2 + center.x;
-                const cy = panel.vertical ? (panel.screen.height - panel.height) / 2 + center.y : panel.screen.height - panel.extent / 2;
+                const cy = panel.vertical ? (panel.screen.height - panel.height) / 2 + center.y : panel.top ? panel.inset + panel.extent / 2 : panel.screen.height - panel.extent / 2;
                 const edge = panel.iconSize;
                 if (useGrassfield && root.cfg.grassfieldTransitions) {
                     root.cmd("grassfield-window", restored ? "focus" : "minimize", client.address,
@@ -324,7 +324,13 @@ Item {
                 return true;
             }
             property var wins: root.state.clients.filter(c => monitor && c.origin === monitor.activeWorkspace.id).sort((a, b) => a.address.localeCompare(b.address))
-            property bool vertical: root.cfg.position !== "bottom"
+            readonly property bool vertical: root.cfg.position === "left" || root.cfg.position === "right"
+            readonly property bool top: root.cfg.position === "top"
+            // What already sits between the dock and the top of the screen, such as Omarchy's bar: the compositor puts
+            // the dock below it. The space reserved there includes the dock's own, unless it hides.
+            readonly property int inset: top ? Math.max(0, (monitor?.reserved?.[1] ?? 0) - exclusiveZone) : 0
+            // From the edge of the screen to where panels and menus open.
+            readonly property int reach: inset + extent
             readonly property int displayedWorkspace: monitor?.specialWorkspace?.id || monitor?.activeWorkspace?.id || 0
             readonly property bool fullscreen: !!monitor && root.state.clients.some(c => c.mapped && !c.hidden && c.workspace.id === displayedWorkspace && (c.fullscreen & 2) !== 0)
             visible: !fullscreen
@@ -583,12 +589,12 @@ Item {
                 readonly property point center: panel.tipTarget ? panel.tipTarget.mapToItem(panel.contentItem, panel.tipTarget.width / 2, panel.tipTarget.height / 2) : Qt.point(0, 0)
                 anchors.left: !panel.vertical || root.cfg.position === "left"
                 anchors.right: panel.vertical && root.cfg.position === "right"
-                anchors.bottom: !panel.vertical
-                anchors.top: panel.vertical
-                margins.bottom: panel.vertical ? 0 : panel.extent - 4
+                anchors.bottom: !panel.vertical && !panel.top
+                anchors.top: panel.vertical || panel.top
+                margins.bottom: panel.vertical || panel.top ? 0 : panel.reach - 4
                 margins.left: panel.vertical ? panel.extent - 4 : Math.max(0, Math.min(screen.width - width, (screen.width - panel.width) / 2 + center.x - width / 2))
                 margins.right: panel.vertical ? panel.extent - 4 : 0
-                margins.top: panel.vertical ? Math.max(0, Math.min(screen.height - height, (screen.height - panel.height) / 2 + center.y - height / 2)) : 0
+                margins.top: panel.vertical ? Math.max(0, Math.min(screen.height - height, (screen.height - panel.height) / 2 + center.y - height / 2)) : panel.top ? panel.reach - 4 : 0
                 Rectangle {
                     id: hintBody
                     HoverHandler {
@@ -748,8 +754,8 @@ Item {
                     }
                 }
             }
-            anchors.bottom: !vertical || root.fillEdge
-            anchors.top: vertical && root.fillEdge
+            anchors.bottom: vertical ? root.fillEdge : !top
+            anchors.top: vertical ? root.fillEdge : top
             anchors.left: vertical ? root.cfg.position === "left" : root.fillEdge
             anchors.right: vertical ? root.cfg.position === "right" : root.fillEdge
             readonly property int extent: root.slim ? barExtent : panel.iconSize + (root.omarchyLayout ? 16 : 22) + root.dockExtraThickness
@@ -808,14 +814,14 @@ Item {
                 anchors.bottomMargin: anchors.topMargin
                 readonly property color barStart: root.glassFinish ? Qt.alpha(root.glassTop, root.glassFill) : Qt.alpha(Qt.tint(root.background, Qt.alpha(root.ink, 0.09)), root.cfg.glass ? 0.84 : 1)
                 readonly property color barEnd: root.glassFinish ? Qt.alpha(root.glassBottom, root.glassFill) : Qt.alpha(root.background, root.cfg.glass ? 0.78 : 1)
-                readonly property color neonStart: Qt.tint(root.dockBase, Qt.alpha(root.dockAccent, panel.vertical && root.cfg.position === "left" ? 0.16 : 0.08))
-                readonly property color neonEnd: Qt.tint(root.dockBase, Qt.alpha(root.dockAccent, panel.vertical && root.cfg.position === "left" ? 0.08 : 0.16))
+                readonly property color neonStart: Qt.tint(root.dockBase, Qt.alpha(root.dockAccent, panel.top || root.cfg.position === "left" ? 0.16 : 0.08))
+                readonly property color neonEnd: Qt.tint(root.dockBase, Qt.alpha(root.dockAccent, panel.top || root.cfg.position === "left" ? 0.08 : 0.16))
                 readonly property real segmentReach: ((panel.vertical ? width : height) - panel.iconSize) / 2
                 visible: panel.reveal > 0
                 opacity: panel.reveal
                 transform: Translate {
                     x: panel.vertical ? (root.cfg.position === "left" ? -1 : 1) * panel.extent * (1 - panel.reveal) : 0
-                    y: panel.vertical ? 0 : panel.extent * (1 - panel.reveal)
+                    y: panel.vertical ? 0 : (panel.top ? -1 : 1) * panel.extent * (1 - panel.reveal)
                 }
                 Rectangle {
                     anchors.fill: parent
@@ -879,6 +885,7 @@ Item {
                                 visible: root.dockDepth
                                 vertical: panel.vertical
                                 leftEdge: root.cfg.position === "left"
+                                topEdge: panel.top
                                 radius: parent.radius
                                 color: Qt.darker(root.dockBase, 1.45)
                             }
@@ -896,6 +903,7 @@ Item {
                     sourceComponent: DockShelf {
                         vertical: panel.vertical
                         leftEdge: root.cfg.position === "left"
+                        topEdge: panel.top
                         depth: 21 + root.dockExtraThickness
                         raisedEdge: root.dockDepth
                         rounding: root.previewDockRounding
@@ -918,13 +926,14 @@ Item {
                             : [shelf.barStart, shelf.barEnd]
                         vertical: panel.vertical
                         leftEdge: root.cfg.position === "left"
+                        topEdge: panel.top
                         contentLength: (vertical ? tiles.implicitHeight : tiles.implicitWidth) + 12
                     }
                 }
                 Grid {
                     id: tiles
                     anchors.centerIn: parent
-                    anchors.verticalCenterOffset: root.shelfLayout && !panel.vertical ? -3 : 0
+                    anchors.verticalCenterOffset: root.shelfLayout && !panel.vertical ? (panel.top ? 3 : -3) : 0
                     anchors.horizontalCenterOffset: root.shelfLayout && panel.vertical ? (root.cfg.position === "left" ? 3 : -3) : 0
                     columns: panel.vertical ? 1 : children.length + 1
                     spacing: panel.fit.spacing + panel.segmentBreak
@@ -1216,7 +1225,7 @@ Item {
                                     property int initial: 0
                                     function coordinate(m) {
                                         const pt = mapToGlobal(m.x, m.y);
-                                        return panel.vertical ? (root.cfg.position === "left" ? pt.x : -pt.x) : -pt.y;
+                                        return panel.vertical ? (root.cfg.position === "left" ? pt.x : -pt.x) : panel.top ? pt.y : -pt.y;
                                     }
                                     onPressed: m => {
                                         start = coordinate(m);
@@ -1454,9 +1463,10 @@ Item {
                                     readonly property real glassOpacity: root.panelGlassFill
                                     readonly property int edge: panel.iconSize
                                     readonly property int preferredEdge: panel.preferredIconSize
-                                    readonly property int extent: panel.extent
+                                    readonly property int extent: panel.reach
                                     readonly property bool vertical: panel.vertical
                                     readonly property bool leftEdge: cfg.position === "left"
+                                    readonly property bool topEdge: panel.top
                                     readonly property bool shown: panel.shown
                                     readonly property int screenWidth: panel.screen.width
                                     readonly property int screenHeight: panel.screen.height
@@ -1571,11 +1581,11 @@ Item {
                 ink: root.ink
                 accent: root.focusAccent
                 maxWidth: panel.screen.width - (panel.vertical ? panel.extent : 0) - 14
-                maxHeight: panel.screen.height - (panel.vertical ? 0 : panel.extent) - 14
+                maxHeight: panel.screen.height - (panel.vertical ? 0 : panel.reach) - 14
                 parent: panel.contentItem
                 path: panel.stackPath
                 x: panel.vertical ? (root.cfg.position === "left" ? parent.width : -width) : (parent.width - width) / 2
-                y: panel.vertical ? (parent.height - height) / 2 : -height
+                y: panel.vertical ? (parent.height - height) / 2 : panel.top ? parent.height : -height
             }
             PanelWindow {
                 id: menuHost
@@ -1596,11 +1606,11 @@ Item {
                 modal: true
                 dim: false
                 width: Math.min(310, panel.screen.width - (panel.vertical ? panel.extent : 0) - 12)
-                height: Math.min(implicitHeight, panel.screen.height - (panel.vertical ? 0 : panel.extent) - 8)
+                height: Math.min(implicitHeight, panel.screen.height - (panel.vertical ? 0 : panel.reach) - 8)
                 x: panel.vertical ? (root.cfg.position === "left" ? panel.width : menuHost.width - panel.width - width)
                                   : Math.max(0, Math.min(menuHost.width - width, (menuHost.width - panel.width) / 2 + menuHost.anchorPoint.x - width / 2))
                 y: panel.vertical ? Math.max(0, Math.min(menuHost.height - height, (menuHost.height - panel.height) / 2 + menuHost.anchorPoint.y - height / 2))
-                                  : menuHost.height - panel.height - height
+                                  : panel.top ? panel.inset + panel.height : menuHost.height - panel.height - height
                 padding: 8
                 onClosed: menuHost.visible = false
                 background: GlassSurface {
@@ -1637,7 +1647,7 @@ Item {
                 x: panel.vertical ? (root.cfg.position === "left" ? panel.width : menuHost.width - panel.width - width)
                                   : Math.max(0, Math.min(menuHost.width - width, (menuHost.width - panel.width) / 2 + menuHost.anchorPoint.x - width / 2))
                 y: panel.vertical ? Math.max(0, Math.min(menuHost.height - height, (menuHost.height - panel.height) / 2 + menuHost.anchorPoint.y - height / 2))
-                                  : menuHost.height - panel.height - height
+                                  : panel.top ? panel.inset + panel.height : menuHost.height - panel.height - height
                 modal: true
                 dim: false
                 onClosed: { menuHost.visible = false; panel.selectedWins = []; }
@@ -1651,7 +1661,7 @@ Item {
                 }
                 readonly property var selectedApp: panel.selected ? root.appFor(panel.selected) : null
                 width: Math.min(panel.screen.width - (panel.vertical ? panel.extent : 0) - 12, panel.selectedWins.length ? 412 : 282)
-                height: Math.min(implicitHeight, panel.screen.height - (panel.vertical ? 0 : panel.extent) - 8)
+                height: Math.min(implicitHeight, panel.screen.height - (panel.vertical ? 0 : panel.reach) - 8)
                 padding: 8
                 delegate: DockOption {
                     ink: root.ink

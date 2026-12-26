@@ -14,6 +14,7 @@ ToolButton {
     required property int maxHeight
     required property bool vertical
     required property bool leftEdge
+    property bool topEdge: false
     required property color surface
     property real panelRadius: 15
     required property color ink
@@ -59,6 +60,7 @@ ToolButton {
             tone: tray.accent
             vertical: tray.vertical
             leftEdge: tray.leftEdge
+            topEdge: tray.topEdge
         }
     }
     contentItem: Item {
@@ -156,7 +158,7 @@ ToolButton {
         width: Math.min(368, tray.maxWidth)
         height: Math.min(tray.maxHeight, 138 + (tray.files.count ? Math.min(7, tray.files.count) * 48 : 84))
         x: tray.vertical ? (tray.leftEdge ? tray.width : -width) : (tray.width - width) / 2
-        y: tray.vertical ? (tray.height - height) / 2 : -height
+        y: tray.vertical ? (tray.height - height) / 2 : tray.topEdge ? tray.height : -height
         background: Rectangle {
             color: tray.surface
             radius: tray.panelRadius

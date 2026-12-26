@@ -9,6 +9,7 @@ UsageTile {
     vertical: host.vertical
     condensed: host.compact === true
     leftEdge: host.leftEdge
+    topEdge: host.topEdge === true
     surface: host.background
     // A single account is told apart by the color of its tile.
     readonly property bool keepFace: compact

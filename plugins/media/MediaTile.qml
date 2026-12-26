@@ -20,6 +20,7 @@ Rectangle {
     property bool flat: false
     property bool vertical: false
     property bool leftEdge: false
+    property bool topEdge: false
     readonly property var player: {
         if (!enabled || iconOnly) return null;
         const players = Mpris.players.values;
@@ -40,6 +41,7 @@ Rectangle {
         tone: tile.accent
         vertical: tile.vertical
         leftEdge: tile.leftEdge
+        topEdge: tile.topEdge
     }
 
     WidgetBevel { ink: tile.ink; visible: tile.raisedFill }

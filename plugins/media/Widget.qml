@@ -22,6 +22,7 @@ MediaTile {
     active: playerPanel.visible
     vertical: host.vertical
     leftEdge: host.leftEdge
+    topEdge: host.topEdge === true
     Accessible.name: "Media Player"
 
     TapHandler {
@@ -67,7 +68,7 @@ MediaTile {
         visible: false
         color: "transparent"
         anchor.item: widget.host
-        anchor.edges: widget.host.vertical ? (widget.host.leftEdge ? Edges.Right : Edges.Left) : Edges.Top
+        anchor.edges: widget.host.vertical ? (widget.host.leftEdge ? Edges.Right : Edges.Left) : widget.host.topEdge ? Edges.Bottom : Edges.Top
         anchor.gravity: anchor.edges
         implicitWidth: playerCard.width
         implicitHeight: playerCard.height

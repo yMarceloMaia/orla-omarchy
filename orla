@@ -339,7 +339,7 @@ def snapshot():
         client.update(workspace={"id": w["workspace"]["id"], "name": w["workspace"]["name"]}, parked=stored,
                       origin=origin(w) if stored else w["workspace"]["id"])
         clients.append(client)
-    monitors = [{k: m[k] for k in ("id", "name", "x", "y", "activeWorkspace", "specialWorkspace")} for m in query("monitors")]
+    monitors = [{k: m[k] for k in ("id", "name", "x", "y", "activeWorkspace", "specialWorkspace", "reserved") if k in m} for m in query("monitors")]
     workspaces = [{"id": w["id"], "name": w["name"]} for w in query("workspaces")
                   if not w["name"].startswith("special:")]
     return dict(plugins=discover(), visuals=system_visuals(), clients=clients, monitors=monitors,

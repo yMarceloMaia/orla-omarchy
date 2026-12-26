@@ -126,6 +126,7 @@ ToolButton {
         raised: tile.host.cfg.tileFill === "raised"
         vertical: tile.host.vertical
         leftEdge: tile.host.leftEdge
+        topEdge: tile.host.topEdge === true
     }
 
     component CredentialField: TextField {
@@ -337,7 +338,7 @@ ToolButton {
         visible: false
         color: "transparent"
         anchor.item: tile
-        anchor.edges: tile.host.vertical ? (tile.host.leftEdge ? Edges.Right : Edges.Left) : Edges.Top
+        anchor.edges: tile.host.vertical ? (tile.host.leftEdge ? Edges.Right : Edges.Left) : tile.host.topEdge ? Edges.Bottom : Edges.Top
         anchor.gravity: anchor.edges
         implicitWidth: Math.min(detail ? 560 : 448, tile.host.screenWidth - 16)
         implicitHeight: Math.min(detail ? 410 : top.implicitHeight + list.implicitHeight + 54,

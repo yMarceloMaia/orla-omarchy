@@ -19,6 +19,7 @@ ToolButton {
     required property int edge
     required property bool vertical
     required property bool leftEdge
+    property bool topEdge: false
     required property int maxPanelWidth
     required property int maxPanelHeight
     required property var activity
@@ -66,6 +67,7 @@ ToolButton {
         raised: tile.raisedFill
         vertical: tile.vertical
         leftEdge: tile.leftEdge
+        topEdge: tile.topEdge
     }
     contentItem: RowLayout {
         spacing: 7
@@ -109,7 +111,7 @@ ToolButton {
         grabFocus: true
         color: "transparent"
         anchor.item: tile
-        anchor.edges: tile.vertical ? (tile.leftEdge ? Edges.Right : Edges.Left) : Edges.Top
+        anchor.edges: tile.vertical ? (tile.leftEdge ? Edges.Right : Edges.Left) : tile.topEdge ? Edges.Bottom : Edges.Top
         anchor.gravity: anchor.edges
         property string tab: "reviews"
         readonly property var group: tile.activity[tab]

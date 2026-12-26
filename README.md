@@ -83,7 +83,8 @@ ORLA="$HOME/.config/omarchy/plugins/marcelomaia.orla/orla"
 ## Layouts
 
 Choose **Appearance → Layout**. The live preview shows your changes.
-All seven layouts work on the left, bottom and right edges.
+All seven layouts work on the left, top, bottom and right edges. At the top, the dock
+sits below the system bar while that is visible.
 
 ### Bar
 

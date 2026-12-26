@@ -41,7 +41,7 @@ Item {
         width: face.host.vertical ? 2 : 8
         height: face.host.vertical ? 8 : 2
         x: face.host.vertical ? (face.host.leftEdge ? -3 : parent.width + 1) : (parent.width - width) / 2
-        y: face.host.vertical ? (parent.height - height) / 2 : parent.height + 1
+        y: face.host.vertical ? (parent.height - height) / 2 : face.host.topEdge ? -3 : parent.height + 1
         color: face.status.pending ? Commons.Color.warning : face.highlight
     }
     Rectangle {
