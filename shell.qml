@@ -1603,7 +1603,7 @@ Item {
                                   : menuHost.height - panel.height - height
                 padding: 8
                 onClosed: menuHost.visible = false
-                GlassSurface {
+                background: GlassSurface {
                     radius: 14
                     ink: root.ink
                     background: root.background
@@ -1672,7 +1672,7 @@ Item {
                         }
                     }
                 }
-                GlassSurface {
+                background: GlassSurface {
                     radius: 14
                     ink: root.ink
                     background: root.background
