@@ -26,8 +26,110 @@ ToolButton {
     onHoveredChanged: host.tip(tile, hovered)
     HoverHandler { enabled: tile.enabled; cursorShape: Qt.PointingHandCursor }
 
-    function showMonth(offset) {
-        viewedMonth = new Date(viewedMonth.getFullYear(), viewedMonth.getMonth() + offset, 1, 12);
+    // The panel shows one month or the whole year, and opens the way it was left.
+    readonly property bool yearView: host.preference("yearView", false) === true
+    readonly property int viewedYear: viewedMonth.getFullYear()
+
+    // One month, or one year in the year view.
+    function step(direction) {
+        viewedMonth = new Date(viewedYear, viewedMonth.getMonth() + direction * (yearView ? 12 : 1), 1, 12);
+    }
+    function openMonth(month) {
+        viewedMonth = new Date(viewedYear, month, 1, 12);
+        host.savePreference("yearView", false);
+    }
+
+    // A month of the year view: its name opens it, and a holiday says its name under the pointer.
+    component MiniMonth: ColumnLayout {
+        id: mini
+        required property int month
+        readonly property bool current: month === clock.date.getMonth() && tile.viewedYear === clock.date.getFullYear()
+        readonly property var holidays: BrazilHolidays.forMonth(tile.viewedYear, month)
+        spacing: 2
+        ToolButton {
+            id: monthName
+            Layout.fillWidth: true
+            implicitHeight: 24
+            padding: 0
+            text: tile.locale.standaloneMonthName(mini.month, Locale.LongFormat)
+            Accessible.name: "Open " + text
+            onClicked: tile.openMonth(mini.month)
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            contentItem: Text {
+                leftPadding: 6
+                text: monthName.text.charAt(0).toUpperCase() + monthName.text.slice(1)
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+                color: mini.current ? tile.host.accent : tile.host.ink
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+            }
+            background: Rectangle {
+                radius: 6
+                color: Qt.alpha(tile.host.ink, monthName.hovered ? 0.08 : 0)
+                border.width: monthName.visualFocus ? 1.5 : 0
+                border.color: tile.host.accent
+            }
+        }
+        DayOfWeekRow {
+            id: initials
+            Layout.fillWidth: true
+            Layout.preferredHeight: 14
+            locale: tile.locale
+            spacing: 0
+            padding: 0
+            delegate: Text {
+                required property string narrowName
+                width: initials.availableWidth / 7
+                text: narrowName
+                horizontalAlignment: Text.AlignHCenter
+                color: Qt.alpha(tile.host.ink, 0.5)
+                font.pixelSize: 9
+            }
+        }
+        MonthGrid {
+            id: days
+            readonly property int dayHeight: 19
+            Layout.fillWidth: true
+            Layout.preferredHeight: 6 * dayHeight
+            locale: tile.locale
+            month: mini.month
+            year: tile.viewedYear
+            spacing: 0
+            padding: 0
+            delegate: Item {
+                id: day
+                required property var model
+                readonly property bool inMonth: model.month === days.month
+                readonly property bool today: inMonth && mini.current && model.day === clock.date.getDate()
+                readonly property var holiday: inMonth ? mini.holidays.find(entry => entry.day === model.day) ?? null : null
+                width: days.availableWidth / 7
+                height: days.dayHeight
+                // Neighbouring months have their own grid here, so their days are left out. Transparent rather than
+                // hidden: the grid closes the gap of a hidden day, which would put every date on the wrong weekday.
+                opacity: inMonth ? 1 : 0
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: Math.min(19, parent.width)
+                    height: 19
+                    radius: height / 2
+                    color: Qt.alpha(tile.host.accent, 0.22)
+                    border.color: Qt.alpha(tile.host.accent, 0.65)
+                    visible: day.today
+                }
+                Text {
+                    anchors.centerIn: parent
+                    text: day.model.day
+                    color: day.holiday ? tile.holidayColor : tile.host.ink
+                    font.pixelSize: 11
+                    font.weight: day.today || day.holiday ? Font.Bold : Font.Normal
+                }
+                HoverHandler { id: dayHover; enabled: !!day.holiday }
+                ToolTip.visible: dayHover.hovered
+                ToolTip.delay: 250
+                ToolTip.text: day.holiday?.name ?? ""
+            }
+        }
     }
 
     SystemClock {
@@ -75,7 +177,8 @@ ToolButton {
         id: panel
         tile: tile
         host: tile.host
-        preferredWidth: 330
+        preferredWidth: tile.yearView ? 760 : 330
+        maxHeight: tile.yearView ? 760 : 620
         title: tile.timeText
         subtitle: tile.dateText
         onVisibleChanged: if (visible) tile.viewedMonth = clock.date
@@ -84,11 +187,19 @@ ToolButton {
             Layout.fillWidth: true
             Text {
                 Layout.fillWidth: true
-                text: tile.viewedMonth.toLocaleDateString(tile.locale, "MMMM yyyy")
+                text: tile.yearView ? tile.viewedYear : tile.viewedMonth.toLocaleDateString(tile.locale, "MMMM yyyy")
                 elide: Text.ElideRight
                 color: tile.host.ink
                 font.pixelSize: 14
                 font.weight: Font.DemiBold
+            }
+            IconButton {
+                ink: tile.host.ink
+                tone: tile.host.accent
+                primary: tile.yearView
+                glyph: "grid"
+                label: tile.yearView ? "Month" : "Year"
+                onClicked: tile.host.savePreference("yearView", !tile.yearView)
             }
             IconButton {
                 ink: tile.host.ink
@@ -100,18 +211,96 @@ ToolButton {
             IconButton {
                 ink: tile.host.ink
                 glyph: "back"
-                tip: "Previous month"
-                onClicked: tile.showMonth(-1)
+                tip: tile.yearView ? "Previous year" : "Previous month"
+                onClicked: tile.step(-1)
             }
             IconButton {
                 ink: tile.host.ink
                 glyph: "chevron"
-                tip: "Next month"
-                onClicked: tile.showMonth(1)
+                tip: tile.yearView ? "Next year" : "Next month"
+                onClicked: tile.step(1)
+            }
+        }
+
+        Shortcut { sequence: "Left"; enabled: panel.visible; onActivated: tile.step(-1) }
+        Shortcut { sequence: "Right"; enabled: panel.visible; onActivated: tile.step(1) }
+
+        Loader {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            // Twelve grids: built only while they are looked at.
+            active: panel.visible && tile.yearView
+            visible: active
+            sourceComponent: ScrollView {
+                id: yearScroll
+                contentWidth: availableWidth
+                implicitHeight: yearContent.implicitHeight
+                clip: true
+                ColumnLayout {
+                    id: yearContent
+                    width: yearScroll.availableWidth
+                    spacing: 14
+                    GridLayout {
+                        id: months
+                        Layout.fillWidth: true
+                        columns: width >= 640 ? 4 : width >= 480 ? 3 : 2
+                        uniformCellWidths: true
+                        columnSpacing: 20
+                        rowSpacing: 12
+                        Repeater {
+                            model: 12
+                            MiniMonth {
+                                required property int index
+                                month: index
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 5
+                        Text {
+                            text: "Feriados nacionais · Brasil"
+                            color: tile.muted
+                            font.pixelSize: 11
+                        }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: months.columns === 4 ? 3 : 2
+                            uniformCellWidths: true
+                            columnSpacing: 20
+                            rowSpacing: 4
+                            Repeater {
+                                model: BrazilHolidays.forYear(tile.viewedYear)
+                                delegate: RowLayout {
+                                    id: yearHoliday
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Text {
+                                        Layout.preferredWidth: 44
+                                        text: new Date(tile.viewedYear, yearHoliday.modelData.month, yearHoliday.modelData.day, 12).toLocaleDateString(tile.locale, "d MMM")
+                                        color: tile.holidayColor
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: yearHoliday.modelData.name
+                                        elide: Text.ElideRight
+                                        color: tile.host.ink
+                                        font.pixelSize: 11
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
         ColumnLayout {
+            visible: !tile.yearView
             Layout.fillWidth: true
             spacing: 4
             DayOfWeekRow {
@@ -182,7 +371,7 @@ ToolButton {
 
         ColumnLayout {
             Layout.fillWidth: true
-            visible: tile.holidays.length > 0
+            visible: !tile.yearView && tile.holidays.length > 0
             spacing: 5
             Text {
                 text: "Feriados nacionais · Brasil"

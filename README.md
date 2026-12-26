@@ -184,7 +184,7 @@ and **Media Player**. The other thirteen widgets are optional.
 | --- | --- |
 | File Tray | Drop local files here, then drag them to another app. Removing a reference leaves the file intact. The tray clears on reload. |
 | Media Player | Control an MPRIS player. Right-click to switch to icon mode, then hover or click to reveal controls. |
-| Clock & Calendar | Show local time and browse months. |
+| Clock & Calendar | Show local time and browse months, or the whole year with **Year**. Select a month there to open it. **← / →** move by month or year. |
 | Quick Notes | Write and pin notes. Deleted notes remain recoverable for 30 days. |
 | Reminders | Track tasks and receive timed desktop alerts through `notify-send` while the widget is running. |
 | [Status Center](#status-center) | Open compatible Omarchy bar controls in a panel. Bind `omarchy-shell orla-status toggle` to a shortcut if desired. |

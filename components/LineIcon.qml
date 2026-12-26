@@ -191,6 +191,12 @@ Canvas {
             c.lineTo(10.6, 4.4);
             c.stroke();
             return;
+        case "grid":
+            for (const x of [2.6, 9])
+                for (const y of [2.6, 9])
+                    c.roundedRect(x, y, 4.4, 4.4, 1.2, 1.2);
+            c.stroke();
+            return;
         case "check":
             c.moveTo(3.4, 8.4);
             c.lineTo(6.6, 11.4);
