@@ -486,6 +486,8 @@ Orla listens for Hyprland events and uses the local request socket for
 read-only queries, falling back to `hyprctl`. `"$ORLA" watch` emits complete
 snapshots. With `--delta`, the first snapshot is complete and later updates
 replace only the listed top-level fields, including empty arrays and nulls.
+The dock adds `--commands` and sends its own requests to that process as JSON
+lists on stdin, which avoids starting Python for every click.
 
 ### Optional Rust sampler
 

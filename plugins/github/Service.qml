@@ -175,7 +175,8 @@ Item {
         }
     }
     Timer {
-        interval: 15000
+        // Opening the panel scans at once; this only keeps the badge on the dock fresh.
+        interval: 60000
         running: true
         repeat: true
         triggeredOnStart: true

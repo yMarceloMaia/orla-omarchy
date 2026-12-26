@@ -33,13 +33,10 @@ Item {
     }
     ListModel { id: plugins; dynamicRoles: true }
     property string catalogSignature: ""
-    property var pendingWidgetOrder: null
     property var services: ({})
     function syncPlugins(catalog) {
         const saved = Array.isArray(cfg.widgetOrder) ? cfg.widgetOrder : [];
-        if (pendingWidgetOrder && JSON.stringify(saved) === JSON.stringify(pendingWidgetOrder))
-            pendingWidgetOrder = null;
-        const order = [...new Set(pendingWidgetOrder || saved)];
+        const order = [...new Set(saved)];
         const ordered = [
             ...order.map(id => catalog.find(plugin => plugin.pluginId === id)).filter(Boolean),
             ...catalog.filter(plugin => !order.includes(plugin.pluginId))
@@ -60,7 +57,7 @@ Item {
         if (plugins.count > ordered.length) plugins.remove(ordered.length, plugins.count - ordered.length);
     }
     function saveWidgetOrder(visibleIds, from, to) {
-        if (from === to || widgetOrderWriter.running)
+        if (from === to)
             return;
         const reordered = visibleIds.slice();
         reordered.splice(to, 0, reordered.splice(from, 1)[0]);
@@ -71,19 +68,8 @@ Item {
             const id = plugins.get(i).pluginId;
             order.push(visibleIds.includes(id) ? reordered[next++] : id);
         }
-        pendingWidgetOrder = order;
+        set("widgetOrder", order);
         syncPlugins(state.plugins || []);
-        widgetOrderWriter.command = [helper, "set", "widgetOrder", JSON.stringify(order)];
-        widgetOrderWriter.running = true;
-    }
-    Process {
-        id: widgetOrderWriter
-        onExited: code => {
-            if (code !== 0) {
-                root.pendingWidgetOrder = null;
-                root.syncPlugins(root.state.plugins || []);
-            }
-        }
     }
     function pluginEnabled(setting, fallback) { return cfg[setting] ?? fallback; }
     Instantiator {
@@ -167,11 +153,28 @@ Item {
     readonly property color glassBottom: background
     readonly property color glassFace: Qt.darker(background, 1.22)
     readonly property color glassOutline: Qt.alpha(light ? ink : "white", light ? 0.26 : 0.25)
+    // The watcher takes the dock's requests too: it is Python already running, where a new one would add its start-up
+    // time to every click.
     function cmd(...args) {
-        Quickshell.execDetached([helper, ...args]);
+        if (watcher.running)
+            watcher.write(JSON.stringify(args) + "\n");
+        else
+            Quickshell.execDetached([helper, ...args]);
     }
+    // A setting takes effect at once and is saved behind it. Until the file agrees, snapshots taken earlier do not
+    // undo it. Without a watcher it waits here for the next one.
+    property var pendingSettings: ({})
     function set(key, v) {
-        cmd("set", key, JSON.stringify(v));
+        pendingSettings[key] = v;
+        state.cfg = Object.assign({}, state.cfg, {[key]: v});
+        if (watcher.running)
+            cmd("set", key, JSON.stringify(v));
+    }
+    function withPending(saved) {
+        for (const key of Object.keys(pendingSettings))
+            if (JSON.stringify(saved[key]) === JSON.stringify(pendingSettings[key]))
+                delete pendingSettings[key];
+        return Object.assign({}, saved, pendingSettings);
     }
     readonly property var appsById: {
         const index = new Map();
@@ -200,14 +203,23 @@ Item {
     }
     Process {
         id: watcher
-        command: [root.helper, "watch", "--delta"]
+        command: [root.helper, "watch", "--delta", "--commands"]
+        stdinEnabled: true
         running: true
+        onStarted: {
+            for (const key of Object.keys(root.pendingSettings))
+                root.cmd("set", key, JSON.stringify(root.pendingSettings[key]));
+        }
         stdout: SplitParser {
             onRead: data => {
                 const previous = root.state.clients;
                 const next = JSON.parse(data);
+                if (next.rejected) {
+                    delete root.pendingSettings[next.rejected];
+                    delete next.rejected;
+                }
                 for (const field of Object.keys(next))
-                    root.state[field] = next[field];
+                    root.state[field] = field === "cfg" ? root.withPending(next.cfg) : next[field];
                 if (next.plugins || next.cfg)
                     root.syncPlugins(root.state.plugins);
                 if (!next.clients) return;
@@ -353,7 +365,7 @@ Item {
             property int widgetDropIndex: -1
             property real widgetDragOffset: 0
             function beginWidgetDrag(source) {
-                if (dragging || widgetDrag || widgetOrderWriter.running)
+                if (dragging || widgetDrag)
                     return;
                 const widgets = [];
                 for (let i = 0; i < dockWidgets.count; ++i) {
@@ -1130,9 +1142,12 @@ Item {
                                                 return;
                                             }
                                             const pt = mapToItem(panel.contentItem, mouse.x, mouse.y);
-                                            if (panel.contentItem.contains(pt))
-                                                panel.reorder(tile.modelData, panel.dockKeys.indexOf(panel.displayedItems.apps[panel.dropIndex]));
+                                            const key = tile.modelData;
+                                            const destination = panel.contentItem.contains(pt) ? panel.dockKeys.indexOf(panel.displayedItems.apps[panel.dropIndex]) : -1;
+                                            moved = false;
                                             panel.endDrag();
+                                            // Last: the new order rebuilds the tiles, this one included.
+                                            panel.reorder(key, destination);
                                         }
                                         onCanceled: if (moved)
                                             panel.endDrag()
