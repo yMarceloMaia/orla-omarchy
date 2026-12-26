@@ -74,7 +74,7 @@ Item {
     }
     Process {
         id: reader
-        command: ["sh", "-c", "for call in 'idle status' 'nightlight status' 'notifications isDnd'; do printf '%s\\t%s\\n' \"$call\" \"$(omarchy-shell -q $call | head -n 1)\"; done"]
+        command: ["sh", "-c", "for call in 'idle status' 'nightlight status' 'notifications isDnd'; do printf '%s\\t%s\\n' \"$call\" \"$(omarchy-shell $call 2>/dev/null | head -n 1)\"; done"]
         stdout: SplitParser {
             onRead: line => {
                 const [call, answer] = line.split("\t");
