@@ -10,7 +10,12 @@ import "Model.js" as Model
 Item {
     id: service
     required property var host
-    readonly property string engine: decodeURIComponent(Qt.resolvedUrl("engine.py").toString().slice(7))
+    // The engine is a Rust program built on this computer, outside the plugin folder, where any write reloads the shell.
+    readonly property string source: decodeURIComponent(Qt.resolvedUrl("engine/Cargo.toml").toString().slice(7))
+    readonly property string build: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/orla/http-engine"
+    readonly property string engine: build + "/release/orla-http"
+    property bool engineReady: false
+    property string engineError: ""
     readonly property string directory: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/orla/http"
     property string openOn: ""
 
@@ -77,9 +82,20 @@ Item {
             property var payload
             property var onEvent
             property bool finished: false
-            command: ["python3", "-B", service.engine]
+            command: [service.engine]
             stdinEnabled: true
-            running: true
+            // Jobs asked for during a build wait for it.
+            running: service.engineReady
+            readonly property string broken: service.engineError
+            // Later: whoever asked for the job is still waiting for this object.
+            onBrokenChanged: if (broken) Qt.callLater(giveUp, broken)
+            function giveUp(error) {
+                if (!error || finished || running)
+                    return;
+                finished = true;
+                onEvent({type: "failed", error});
+                destroy();
+            }
             onStarted: {
                 write(JSON.stringify(payload) + "\n");
                 payload = null;
@@ -99,10 +115,14 @@ Item {
             }
             onExited: {
                 if (!finished)
-                    onEvent({type: "failed", error: "The HTTP engine stopped. Check that Python 3.11 or newer and libcurl are installed."});
+                    onEvent({type: "failed", error: "The HTTP engine stopped before it answered."});
                 destroy();
             }
             function cancel() {
+                if (!running) {
+                    giveUp("Cancelled.");
+                    return;
+                }
                 signal(15);
                 killer.start();
             }
@@ -134,6 +154,25 @@ Item {
             else
                 done?.(event);
         });
+    }
+
+    // Cargo decides whether anything changed since the last build; when nothing did, this takes a moment.
+    function prepareEngine() {
+        engineError = "";
+        builder.running = true;
+    }
+    Process {
+        id: builder
+        command: ["sh", "-c", 'command -v cargo >/dev/null || { [ -x "$3" ] && exit 0; exit 127; }; exec nice cargo build --release --locked --quiet --color never --manifest-path "$1" --target-dir "$2"',
+            "sh", service.source, service.build, service.engine]
+        stderr: StdioCollector { id: buildLog }
+        onExited: code => {
+            if (code === 0)
+                service.engineReady = true;
+            else
+                service.engineError = code === 127 ? "The HTTP engine needs Rust to build itself once. Install it with: sudo pacman -S rust"
+                    : "The HTTP engine could not be built. " + (buildLog.text.split("\n").find(line => line.startsWith("error")) ?? "Run cargo build in plugins/http/engine for details.");
+        }
     }
 
     // Saving
@@ -802,5 +841,8 @@ Item {
         preload: false
         onSaveFailed: service.say("Could not save the workspace to " + path + ".", true)
     }
-    Component.onCompleted: makeDirectory.running = true
+    Component.onCompleted: {
+        makeDirectory.running = true;
+        prepareEngine();
+    }
 }

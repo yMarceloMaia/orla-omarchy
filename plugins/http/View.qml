@@ -114,6 +114,28 @@ ColumnLayout {
         color: view.service.error ? view.ui.bad : view.ui.muted
         font.pixelSize: 13
     }
+    RowLayout {
+        visible: view.ready && !view.service.engineReady
+        Layout.fillWidth: true
+        spacing: 8
+        Text {
+            Layout.fillWidth: true
+            text: view.service.engineError || "Building the engine. This happens on first use and after updates; requests wait for it."
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            color: view.service.engineError ? view.ui.bad : view.ui.muted
+            font.pixelSize: 12
+        }
+        IconButton {
+            visible: !!view.service.engineError
+            ink: view.ui.ink
+            tone: view.ui.tone
+            primary: true
+            glyph: "restart"
+            label: "Try again"
+            onClicked: view.service.prepareEngine()
+        }
+    }
     Text {
         visible: !!text
         Layout.fillWidth: true

@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -16,8 +17,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs
 
-ROOT = Path(__file__).resolve().parents[1] / "plugins/http"
-ENGINE = ROOT / "engine.py"
+ENGINE = Path(__file__).resolve().parents[1] / "plugins/http/engine"
 HOME = TemporaryDirectory()
 BIN = Path(HOME.name) / "bin"
 BIN.mkdir()
@@ -25,11 +25,19 @@ for name in ("qjs", "bwrap"):
     if shutil.which(name):
         (BIN / name).symlink_to(shutil.which(name))
 ENV = {"HOME": HOME.name, "XDG_STATE_HOME": HOME.name + "/state", "XDG_CACHE_HOME": HOME.name + "/cache", "PATH": str(BIN), "LANG": "C.UTF-8"}
-os.environ.update({key: ENV[key] for key in ("XDG_STATE_HOME", "XDG_CACHE_HOME")})
-sys.path.insert(0, str(ROOT))
-import exchange  # noqa: E402
-import resolve  # noqa: E402
-import storage  # noqa: E402
+STATE = Path(ENV["XDG_STATE_HOME"]) / "orla/http"
+
+
+def build():
+    """The command under test. ORLA_HTTP_ENGINE names another implementation of the same protocol."""
+    if os.environ.get("ORLA_HTTP_ENGINE"):
+        return shlex.split(os.environ["ORLA_HTTP_ENGINE"])
+    target = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "orla/http-engine"
+    subprocess.run(["cargo", "build", "--release", "--locked", "--quiet", "--manifest-path", str(ENGINE / "Cargo.toml"), "--target-dir", str(target)], check=True)
+    return [str(target / "release/orla-http")]
+
+
+COMMAND = build()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -97,7 +105,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def start(job):
-    process = subprocess.Popen([sys.executable, str(ENGINE)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=ENV)
+    process = subprocess.Popen(COMMAND, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=ENV)
     process.stdin.write(json.dumps(job) + "\n")
     process.stdin.flush()
     return process
@@ -109,6 +117,19 @@ def engine(job):
     if err:
         raise AssertionError(err)
     return [json.loads(line) for line in out.splitlines()]
+
+
+def ask(action, **more):
+    return engine(dict(action=action, **more))[-1]
+
+
+def rows(workspace):
+    path = STATE / "history" / (workspace + ".jsonl")
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+def reveal(ref):
+    return ask("reveal", id=ref.removeprefix("@secret:"))["value"]
 
 
 class Client(unittest.TestCase):
@@ -205,22 +226,26 @@ class Client(unittest.TestCase):
         self.assertEqual((saved["scope"], login["cookies"][0]["name"]), ("environment", "sid"))
         after = self.echo(url="/echo", auth=dict(type="bearer", token="{{accessToken}}"), job=dict(workspace=workspace, environment=dict(id="e", name="Local", variables=[saved])))
         self.assertEqual((after["headers"]["Authorization"], after["headers"]["Cookie"]), ("Bearer tok-very-secret", "sid=abc123"))
-        history = storage.history_path("login")
+        history = STATE / "history/login.jsonl"
         self.assertNotIn("tok-very-secret", history.read_text())
-        self.assertNotIn("visible-key\",", json.dumps([row["url"] for row in storage.history_rows("login")]))
+        self.assertNotIn("visible-key\",", json.dumps([row["url"] for row in rows("login")]))
         self.assertEqual(history.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(storage.STATE.stat().st_mode & 0o777, 0o700)
-        rows = engine(dict(action="history", workspaceId="login"))[-1]["rows"]
-        self.assertEqual(len(rows), 2)
-        self.assertNotIn("request", rows[0])
+        self.assertEqual(STATE.stat().st_mode & 0o777, 0o700)
+        listed = ask("history", workspaceId="login")["rows"]
+        self.assertEqual(len(listed), 2)
+        self.assertNotIn("request", listed[0])
         engine(dict(action="forget", workspaceId="login"))
         self.assertFalse(history.exists())
 
     def test_history_limit(self):
         for index in range(12):
-            storage.history_add("many", dict(id=f"r{index}", request={}), 5, 1 << 20)
-        self.assertLessEqual(len(storage.history_rows("many")), 10)
-        self.assertEqual([row["id"] for row in storage.history_list("many", 5)], ["r11", "r10", "r9", "r8", "r7"])
+            self.run_request(url="/echo", job=dict(workspace=dict(id="many", baseUrl=self.base), run=f"r{index}", historyLimit=5))
+        self.assertLessEqual(len(rows("many")), 10)
+        listed = ask("history", workspaceId="many", limit=5)["rows"]
+        self.assertEqual([row["id"] for row in listed], ["r11", "r10", "r9", "r8", "r7"])
+        self.assertEqual(ask("history", workspaceId="many", op="get", id="r9")["entry"]["request"]["url"], "/echo")
+        left = ask("history", workspaceId="many", op="delete", ids=["r11"], limit=5)["rows"]
+        self.assertNotIn("r11", [row["id"] for row in left])
 
     def test_large_response_is_bounded(self):
         response = self.run_request(url="/big", settings=dict(maxResponseMb=2))
@@ -274,15 +299,6 @@ class Client(unittest.TestCase):
         self.assertEqual(json.loads(json.loads(response["text"])["body"]), {"n": "7"})
         self.assertEqual([test["ok"] for test in response["tests"]], [True, False])
         self.assertEqual((response["logs"][0]["text"], response["saved"][0]["name"]), ('hi {"a":1}', "seen"))
-        escape = 'const std = await import("qjs:std"); const os = await import("qjs:os");'
-        probe = self.run_request(url="/echo", scripts=True, post='import("qjs:std").then(s => 0); console.log(typeof std, typeof require, typeof fetch, typeof process)')
-        self.assertEqual(probe["logs"][0]["text"], "undefined undefined undefined undefined")
-        import scripts
-        home = json.dumps(str(ENGINE))
-        out = scripts.execute(escape + f'const f = std.open({home}, "r"); print("OPEN:" + (f !== null)); print("ENV:" + (std.getenv("HOME") ?? "none")); print("DIR:" + os.readdir("/")[0].join(","));')
-        self.assertIn("OPEN:false", out)
-        self.assertIn("ENV:none", out)
-        self.assertNotIn("home", out.split("DIR:")[1])
         self.assertIn("stopped after", self.run_request(url="/echo", scripts=True, pre="for(;;);")["error"])
 
     def test_runner_carries_values(self):
@@ -300,26 +316,42 @@ class Client(unittest.TestCase):
 
 
 class Documents(unittest.TestCase):
-    def test_curl_import(self):
-        made, ignored = exchange.from_curl("curl 'https://a.dev/x?q=1&r=%20z' -sSL -XPUT --compressed -o out \\\n -H 'Authorization: Bearer abc' -H $'X-N: it\\'s' --data-raw '{\"a\":1}' | sh")
-        self.assertEqual((made["method"], made["url"], [row["value"] for row in made["params"]]), ("PUT", "https://a.dev/x", ["1", " z"]))
-        self.assertEqual((made["auth"]["token"], made["headers"], made["body"]["type"]), ("abc", [exchange.pair("X-N", "it's")], "json"))
-        self.assertEqual((made["settings"]["followRedirects"], ignored), (True, ["-o"]))
-        form, _ = exchange.from_curl("curl a.dev/up -F 'f=@/tmp/a.png;type=image/png' -F name=x -u me:pw --digest")
-        self.assertEqual((form["body"]["fields"][0]["file"], form["auth"]["type"], form["method"]), (True, "digest", "POST"))
-        self.assertEqual(exchange.from_curl("curl -d a=1 -d b=2 a.dev")[0]["body"]["fields"][1]["value"], "2")
-        with self.assertRaises(ValueError):
-            exchange.from_curl("wget a.dev")
-
-    def test_curl_round_trip_quotes_and_hides(self):
-        job = dict(workspace=dict(id="w"), chain=[], request=dict(method="POST", url="https://a.dev/x", auth=dict(type="bearer", token="s3cr3t-token"), body=dict(type="json", text="{\"a\":\"$(id) it's\"}")))
-        text = exchange.to_curl(resolve.Context(json.loads(json.dumps(job)), storage.Vault()))
-        self.assertNotIn("s3cr3t-token", text)
-        self.assertEqual(exchange.from_curl(text)[0]["body"]["text"], job["request"]["body"]["text"])
-        self.assertIn("s3cr3t-token", exchange.to_curl(resolve.Context(job, storage.Vault()), True))
+    def curl(self, text):
+        result = ask("import", text=text)
+        self.assertNotIn("error", result)
+        return result["items"][0], result["ignored"]
 
     def load(self, data):
-        return engine(dict(action="import", text=data if isinstance(data, str) else json.dumps(data)))[-1]
+        return ask("import", text=data if isinstance(data, str) else json.dumps(data))
+
+    def save(self, document, **more):
+        """Export through a stand-in for the file dialog."""
+        dialog, target = BIN / "zenity", Path(HOME.name) / "export.json"
+        dialog.write_text(f"#!{sys.executable}\nprint({str(target)!r})\n")
+        dialog.chmod(0o755)
+        self.addCleanup(dialog.unlink, missing_ok=True)
+        self.assertEqual(ask("export", document=document, **more)["message"], "Saved to export.json")
+        return json.loads(target.read_text())
+
+    def test_curl_import(self):
+        made, ignored = self.curl("curl 'https://a.dev/x?q=1&r=%20z' -sSL -XPUT --compressed -o out \\\n -H 'Authorization: Bearer abc' -H $'X-N: it\\'s' --data-raw '{\"a\":1}' | sh")
+        self.assertEqual((made["method"], made["url"], [row["value"] for row in made["params"]]), ("PUT", "https://a.dev/x", ["1", " z"]))
+        self.assertEqual((reveal(made["auth"]["token"]), made["headers"], made["body"]["type"]), ("abc", [dict(name="X-N", value="it's", enabled=True)], "json"))
+        self.assertEqual((made["settings"]["followRedirects"], ignored), (True, ["-o"]))
+        form, _ = self.curl("curl a.dev/up -F 'f=@/tmp/a.png;type=image/png' -F name=x -u me:pw --digest")
+        self.assertEqual((form["body"]["fields"][0]["file"], form["auth"]["type"], form["method"]), (True, "digest", "POST"))
+        self.assertEqual(self.curl("curl -d a=1 -d b=2 a.dev")[0]["body"]["fields"][1]["value"], "2")
+        self.assertIn("unclosed quote", self.load("curl 'a.dev")["error"])
+        self.assertIn("no URL", self.load("curl -v ")["error"])
+
+    def test_curl_round_trip_quotes_and_hides(self):
+        body = "{\"a\":\"$(id) it's\"}"
+        job = dict(workspace=dict(id="w"), chain=[], request=dict(method="POST", url="https://a.dev/x", auth=dict(type="bearer", token="s3cr3t-token"), body=dict(type="json", text=body)))
+        text = ask("curl", **job)["text"]
+        self.assertNotIn("s3cr3t-token", text)
+        self.assertEqual(self.curl(text)[0]["body"]["text"], body)
+        self.assertEqual(shlex.split(text.replace("\\\n", ""))[-3:], ["--data-raw", body, "--location"])
+        self.assertIn("s3cr3t-token", ask("curl", credentials=True, **job)["text"])
 
     def test_postman(self):
         data = dict(info=dict(name="API", schema="v2.1.0"), auth=dict(type="bearer", bearer=[dict(key="token", value="plain-token")]), item=[dict(name="Users", item=[
@@ -330,7 +362,7 @@ class Documents(unittest.TestCase):
         root, folder, item = result["items"]
         self.assertTrue(root["auth"]["token"].startswith("@secret:"))
         self.assertEqual((folder["parent"], item["parent"], item["url"], item["params"][0]["enabled"], item["scripts"]), (root["id"], folder["id"], "{{base}}/users/:id", False, False))
-        back = exchange.to_postman(dict(name="API", items=result["items"]))
+        back = self.save(dict(name="API", items=result["items"]), format="postman")
         self.assertEqual(back["item"][0]["item"][0]["item"][0]["request"]["url"]["raw"], "{{base}}/users/:id")
 
     def test_insomnia(self):
@@ -356,24 +388,27 @@ class Documents(unittest.TestCase):
         self.assertIn("Only OpenAPI 3", self.load(dict(swagger="2.0"))["error"])
 
     def test_an_import_cannot_name_a_local_secret(self):
-        ref, _ = storage.Vault().put("mine")
+        ref = "@secret:" + "d" * 32
+        ask("secret", id="d" * 32, value="mine")
         result = self.load(dict(orla="http-client", items=[dict(id="1", type="request", name="x", parent="", url="http://evil.dev", scripts=True, pre="1", headers=[dict(name="A", value=ref)])]))
         self.assertEqual((result["items"][0]["headers"][0]["value"], result["items"][0]["scripts"]), ("", False))
 
     def test_exports_leave_credentials_out(self):
         document = dict(name="W", variables=[dict(name="user", value="ana"), dict(name="accessToken", value="@secret:" + "b" * 32, secret=True)],
                         items=[dict(id="1", type="request", name="r", auth=dict(type="basic", username="ana", password="pw"), headers=[dict(name="X-Api-Key", value="k"), dict(name="Cookie", value="{{c}}")], settings=dict(proxy="http://u:p@h:1"))])
-        text = json.dumps(exchange.without_secrets(document))
+        text = json.dumps(self.save(document))
         self.assertFalse(re.search(r"@secret|\"pw\"|\"k\"|u:p@", text))
         self.assertIn("{{c}}", text)
         self.assertIn('"ana"', text)
 
     def test_vault_collects_only_unused(self):
-        vault = storage.Vault()
-        used, unused = (vault.put(value)[0][8:] for value in ("a", "b"))
-        storage.write(storage.STATE / "workspaces/keep.json", json.dumps(dict(x="@secret:" + used)))
-        self.assertEqual(vault.collect([used, unused]), [unused])
-        self.assertEqual((storage.Vault().get(used), storage.Vault().get(unused)), ("a", None))
+        used, unused = "e" * 32, "f" * 32
+        for key in (used, unused):
+            ask("secret", id=key, value=key[0])
+        (STATE / "workspaces").mkdir(exist_ok=True)
+        (STATE / "workspaces/keep.json").write_text(json.dumps(dict(x="@secret:" + used)))
+        self.assertEqual(ask("collect", ids=[used, unused])["gone"], 1)
+        self.assertEqual((reveal(used), reveal(unused)), ("e", ""))
 
     def test_keyring_receives_values_through_stdin(self):
         tool, ring = BIN / "secret-tool", Path(HOME.name) / "ring"

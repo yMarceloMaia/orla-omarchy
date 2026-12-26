@@ -16,7 +16,7 @@ RowLayout {
     function focusUrl() { page.item?.focusUrl?.(); }
     function find() { page.item?.find?.(); }
     function format() { page.item?.format?.(); }
-    function section(at) { page.item?.section?.(at); }
+    function section(at) { page.item?.pickSection?.(at); }
     function focusSearch() { side.focusSearch(); }
     // F6 walks sidebar, request and response.
     property int area: 0
@@ -158,7 +158,7 @@ RowLayout {
             function focusUrl() { url.focusUrl(); }
             function focusResponse() { reply.forceActiveFocus(); reply.nextItemInFocusChain()?.forceActiveFocus(); }
             function format() { request.format(); }
-            function section(at) { request.pick(at); }
+            function pickSection(at) { request.pick(at); }
             // Ctrl+F searches the side that has the focus.
             function find() {
                 let at = bench.Window.activeFocusItem;

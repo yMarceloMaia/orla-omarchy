@@ -312,12 +312,6 @@ To see containers directly in Orla, select a Docker context your user can alread
 A rootless Docker context is one option. Orla never changes socket permissions
 or group membership.
 
-### VPN Manager
-
-Install [OpenVPN 3 Linux](https://github.com/OpenVPN/openvpn3-linux).
-Use **Add profile…** for a trusted `.ovpn` or `.conf` file. **Connect**
-shows progress and live logs. Browser authentication and interactive terminal
-sign-in are available for profiles that require them.
 ### HTTP Client
 
 Type a URL in the compact panel and press **Enter**, or paste a cURL command.
@@ -325,9 +319,12 @@ Type a URL in the compact panel and press **Enter**, or paste a cURL command.
 tabs and a resizable response. To open it from anywhere, bind
 `omarchy-shell orla-http toggle` to a shortcut.
 
-Requires Python 3.11 and libcurl. WebSocket needs libcurl 8.11. Scripts need
-`quickjs-ng` and `bubblewrap`, YAML imports need `python-yaml`, file dialogs
-need Zenity, and the system keyring needs `secret-tool`.
+The engine is written in Rust and builds itself once when you enable the
+widget, and again after updates. This needs `rust` and a connection to
+crates.io the first time (`sudo pacman -S rust`). The build lives in
+`~/.cache/orla/http-engine`. WebSocket needs libcurl 8.11. Scripts need
+`quickjs-ng` and `bubblewrap`, file dialogs need Zenity, and the system
+keyring needs `secret-tool`.
 
 - **Inheritance** goes from workspace to environment, collection, folder and
   request. The closest value wins, for the base URL, variables, headers,
@@ -360,6 +357,12 @@ Each request runs in its own process, which ends with the response. Closing
 the panel ends WebSocket, SSE and collection runs. A plain request finishes
 within its timeout.
 
+### VPN Manager
+
+Install [OpenVPN 3 Linux](https://github.com/OpenVPN/openvpn3-linux).
+Use **Add profile…** for a trusted `.ovpn` or `.conf` file. **Connect**
+shows progress and live logs. Browser authentication and interactive terminal
+sign-in are available for profiles that require them.
 
 In-panel username and password entry requires the OpenVPN 3 Python bindings.
 **Remember this login** requires `secret-tool` and a Secret Service provider.
@@ -382,13 +385,13 @@ notifications may also be visible during screen sharing.
 | Quick Notes and Reminders | Local JSON files in `$XDG_STATE_HOME/orla/`, normally `~/.local/state/orla/`. They contain plain text. |
 | ClickUp | The token is stored in a private **plain-text** file, `clickup-token`, beside `clickup-workspace` under `$XDG_CONFIG_HOME/orla/` (normally `~/.config/orla/`). The token authenticates requests to ClickUp. |
 | GitHub | The active `gh` account determines repository access. Favorites and comment acknowledgments are stored per account in Quickshell state. Explicit issue, notification and workflow actions update GitHub. |
+| HTTP Client | Workspaces, history and cookies live under `$XDG_STATE_HOME/orla/http/`, readable only by you. Credentials go to the system keyring, or to `secrets.json` there without one. Text you write in request bodies and URLs is stored as typed, so use `{{variables}}` for passwords. The latest 40 response bodies stay in `~/.cache/orla/http/`. |
 | VPN | Profile names and paths live in `~/.config/orla/vpn.json`. Optional saved logins use the system keyring. |
 | Projects | The registry and run history live under `$XDG_STATE_HOME/orla/projects/`. Commands run as your user in transient systemd units. Review scripts before running them. |
 
 Enable only the integrations you use. Review third-party widget code before
 placing it in `~/.config/orla/plugins/`. Keep tokens, private project names
 and screenshots of personal data out of bug reports.
-| HTTP Client | Workspaces, history and cookies live under `$XDG_STATE_HOME/orla/http/`, readable only by you. Credentials go to the system keyring, or to `secrets.json` there without one. Text you write in request bodies and URLs is stored as typed, so use `{{variables}}` for passwords. The latest 40 response bodies stay in `~/.cache/orla/http/`. |
 
 ## Update
 
@@ -475,6 +478,17 @@ omarchy-shell shell reloadPlugins
 
 The executable is ignored by Git. Move it out of the checkout and reload to
 return to Python. Both samplers use a two-second interval.
+
+### HTTP Client engine
+
+The crate is in `plugins/http/engine`. It reads one JSON job from stdin and
+writes JSON events to stdout, so it can be tried without the interface.
+`python3 -m unittest tests.test_http_client` builds it and tests it against a
+local server.
+
+```bash
+echo '{"action":"import","text":"curl https://example.com"}' | ~/.cache/orla/http-engine/release/orla-http
+```
 
 ### Experimental compositor transitions
 
