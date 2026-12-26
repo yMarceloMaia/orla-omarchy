@@ -35,6 +35,13 @@ class Watch(unittest.TestCase):
             with patch("socket.socket", side_effect=OSError):
                 self.assertLess(query("clients")[0]["workspace"]["id"], 0)
 
+    def test_workspace_name_stays_a_string(self):
+        sent = []
+        main = orla["main"]
+        with patch.dict(main.__globals__, run=lambda *args: sent.append(args) or "ok"):
+            main("workspace", 'name:a"}) os.exit() --')
+        self.assertIn('hl.dsp.focus({workspace="name:a\\"}) os.exit() --"})', sent[0][2])
+
     def test_fallback_getoption(self):
         query = orla["query"]
         with patch("socket.socket", side_effect=OSError), patch.dict(

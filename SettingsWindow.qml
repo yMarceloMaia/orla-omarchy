@@ -788,7 +788,7 @@ FloatingWindow {
 
                     SettingsGroup {
                         visible: page.section === 3
-                        Layout.bottomMargin: 24
+                        Layout.bottomMargin: 18
                         title: page.enabledWidgets() + " of " + page.catalog.count + " on the dock"
                         Repeater {
                             model: page.catalog
@@ -849,6 +849,20 @@ FloatingWindow {
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                    SettingsGroup {
+                        visible: page.section === 3
+                        Layout.bottomMargin: 24
+                        title: "Your own"
+                        SettingsRow {
+                            title: "Local widgets"
+                            detail: "Put a widget's folder here and it joins the list above. Only add widgets you trust."
+                            SettingsAction {
+                                text: "Open folder"
+                                Accessible.name: "Open the local widgets folder"
+                                onClicked: page.requested("local-widgets")
                             }
                         }
                     }

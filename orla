@@ -279,19 +279,24 @@ def window_action(action, address):
             restore(w, place=True, preserve_origin=action == "overview-focus")
         if w["floating"]:
             dispatch(f'hl.dsp.window.alter_zorder({{ mode="top", {target(w)} }})')
-        expr = f"""local old = hl.get_config("cursor.no_warps")
-        hl.config({{cursor={{no_warps=true}}}})
-        local ok, err = pcall(function() hl.dispatch(hl.dsp.focus({{{target(w)}}})) end)
-        hl.config({{cursor={{no_warps=old}}}})
-        if not ok then error(err) end"""
-        result = run("hyprctl", "eval", expr)
-        if "error" in result.lower():
-            raise RuntimeError(result)
+        focus(target(w))
     elif action == "force":
         pid = w["pid"]
         if pid > 1 and confirm("Force quit the app? Unsaved changes will be lost."):
             if any(c["address"] == address and c["pid"] == pid for c in query("clients")):
                 os.kill(pid, signal.SIGKILL)
+
+
+def focus(what):
+    """Focus a window or workspace and leave the pointer where it is, over the dock."""
+    expr = f"""local old = hl.get_config("cursor.no_warps")
+        hl.config({{cursor={{no_warps=true}}}})
+        local ok, err = pcall(function() hl.dispatch(hl.dsp.focus({{{what}}})) end)
+        hl.config({{cursor={{no_warps=old}}}})
+        if not ok then error(err) end"""
+    result = run("hyprctl", "eval", expr)
+    if "error" in result.lower():
+        raise RuntimeError(result)
 
 
 def confirm(message):
@@ -340,7 +345,7 @@ def snapshot():
                       origin=origin(w) if stored else w["workspace"]["id"])
         clients.append(client)
     monitors = [{k: m[k] for k in ("id", "name", "x", "y", "activeWorkspace", "specialWorkspace", "reserved") if k in m} for m in query("monitors")]
-    workspaces = [{"id": w["id"], "name": w["name"]} for w in query("workspaces")
+    workspaces = [{"id": w["id"], "name": w["name"], "monitor": w.get("monitorID")} for w in query("workspaces")
                   if not w["name"].startswith("special:")]
     return dict(plugins=discover(), visuals=system_visuals(), clients=clients, monitors=monitors,
                 workspaces=workspaces, active=query("activewindow").get("address"), cfg=settings())
@@ -617,6 +622,8 @@ def main(action, *args):
         grassfield_window(args[0], args[1], args[2:])
     elif action in ("focus", "overview-focus", "minimize", "force"):
         window_action(action, args[0])
+    elif action == "workspace":
+        focus("workspace=" + json.dumps(args[0], ensure_ascii=False))
     elif action == "recover":
         for w in query("clients"):
             if parked(w):
@@ -627,6 +634,10 @@ def main(action, *args):
     elif action == "empty":
         if confirm("Permanently empty the trash?"):
             run("gio", "trash", "--empty")
+    elif action == "local-widgets":
+        folder = CONFIG.parent / "plugins"
+        folder.mkdir(parents=True, exist_ok=True)
+        run("xdg-open", str(folder))
     elif action == "folder":
         choice = subprocess.run(["zenity", "--file-selection", "--directory", "--title=Add a folder to the dock"], capture_output=True, text=True)
         if choice.returncode == 0:

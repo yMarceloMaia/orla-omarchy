@@ -16,6 +16,18 @@ def entry(folder, name):
     return f"{path.as_uri()}?v={path.stat().st_mtime_ns}"
 
 
+def share_components():
+    """Let local widgets import "../../components" as the official ones do, wherever Orla is installed."""
+    link, target = Path.home() / ".config/orla/components", ROOT / "components"
+    try:
+        if link.is_symlink() and link.readlink() != target:
+            link.unlink()
+        if not link.exists(follow_symlinks=False):
+            link.symlink_to(target)
+    except OSError:
+        pass  # Only the widgets that use them miss out.
+
+
 _cache = []
 _next_scan = 0.0
 
@@ -25,6 +37,8 @@ def discover():
     now = time.monotonic()
     if now < _next_scan:
         return _cache
+    if any((Path.home() / ".config/orla/plugins").glob("*/manifest.json")):
+        share_components()
     catalog = {}
     for official, base in ((True, ROOT / "plugins"), (False, Path.home() / ".config/orla/plugins")):
         for path in sorted(base.glob("*/manifest.json")):

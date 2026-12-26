@@ -25,6 +25,23 @@ class PluginCatalog(unittest.TestCase):
                 found = {plugin["name"]: plugin["description"] for plugin in plugin_catalog.discover()}
             self.assertEqual(found, {"plain": "", "wrong": "", "told": "What it does."})
 
+    def test_components_are_shared_with_local_widgets(self):
+        with TemporaryDirectory() as directory:
+            home = Path(directory)
+            link = home / ".config/orla/components"
+            link.parent.mkdir(parents=True)
+            with patch.object(Path, "home", return_value=home):
+                plugin_catalog.share_components()
+                self.assertEqual(link.readlink(), plugin_catalog.ROOT / "components")
+                link.unlink()
+                link.symlink_to("/an/older/orla")
+                plugin_catalog.share_components()
+                self.assertEqual(link.readlink(), plugin_catalog.ROOT / "components")
+                link.unlink()
+                link.mkdir()
+                plugin_catalog.share_components()
+                self.assertFalse(link.is_symlink())
+
     def test_official_widgets_are_described(self):
         for manifest in (plugin_catalog.ROOT / "plugins").glob("*/manifest.json"):
             with self.subTest(manifest=manifest.parent.name):

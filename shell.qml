@@ -1468,6 +1468,11 @@ Item {
                                     readonly property bool leftEdge: cfg.position === "left"
                                     readonly property bool topEdge: panel.top
                                     readonly property bool shown: panel.shown
+                                    // Windows, workspaces and monitors as the dock sees them, and the monitor this widget is on.
+                                    readonly property var session: root.state
+                                    readonly property var monitor: panel.monitor
+                                    function appFor(client) { return root.appFor(root.key(client)); }
+                                    function command(...args) { root.cmd(...args); }
                                     readonly property int screenWidth: panel.screen.width
                                     readonly property int screenHeight: panel.screen.height
                                     readonly property int availableWidth: screenWidth - panel.lengthPadding - appGroup.width - endGroup.width - 2 * tiles.spacing

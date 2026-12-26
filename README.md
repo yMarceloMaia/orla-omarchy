@@ -180,6 +180,8 @@ Lost a window? → Restore all** or run `"$ORLA" recover`. For manual access,
 
 Open **Dock settings → Widgets**. A fresh installation enables **File Tray**
 and **Media Player**. The other thirteen widgets are optional.
+To add your own, choose **Open folder** at the end of that list and put the
+widget's folder there. See the [widget API](PLUGINS.md).
 
 | Widget | What it does |
 | --- | --- |
