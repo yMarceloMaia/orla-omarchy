@@ -187,7 +187,7 @@ and **Media Player**. The other thirteen widgets are optional.
 | Clock & Calendar | Show local time and browse months. |
 | Quick Notes | Write and pin notes. Deleted notes remain recoverable for 30 days. |
 | Reminders | Track tasks and receive timed desktop alerts through `notify-send` while the widget is running. |
-| Status Center | Open compatible Omarchy bar controls in a panel. Bind `omarchy-shell orla-status toggle` to a shortcut if desired. |
+| [Status Center](#status-center) | Open compatible Omarchy bar controls in a panel. Bind `omarchy-shell orla-status toggle` to a shortcut if desired. |
 | System Monitor | Inspect CPU, RAM, swap and available temperature sensors. Python works out of the box. [Rust is optional](#optional-rust-sampler). |
 | [GitHub Activity](#github-activity) | Track contributions, unread notifications, reviews, PRs and assigned issues. |
 | [ClickUp](#clickup) | Browse assigned open tasks and subtasks, search them or open the workspace inbox. |
@@ -197,6 +197,20 @@ and **Media Player**. The other thirteen widgets are optional.
 | [VPN Manager](#vpn-manager) | Connect to OpenVPN 3 profiles and inspect connection status. |
 | [Project Commands](projects/README.md) | Run trusted project commands, follow logs and inspect ports. |
 | [Project Resources](projects/README.md) | Track processes, CPU, memory and disk activity by project. |
+
+### Status Center
+
+Each card is a live widget from Omarchy's bar, with its current state under the
+name when the widget reports one. Click a card to use it, and right-click for the
+widget's own secondary action, as on the bar. The scroll wheel acts on the icon.
+
+- **Quick toggles** has a card for each of the bar's hover-only icons: screen recording, reminders,
+  night light, do not disturb and stay awake. Each says whether it is on.
+- Type to search by name, state or description. **Enter** opens the first result.
+- Arrow keys move between cards, **Enter** presses and **Shift+Enter** right-clicks.
+- The star on a card pins it to the top. Use the pencil to pin and hide widgets.
+  Hidden widgets do not run in this panel.
+- Widgets with nothing to show, such as an unplugged device, stay out until they do.
 
 ### GitHub Activity
 
