@@ -1,5 +1,6 @@
 """Find recent local GitHub pushes and resolve their pull request links."""
 
+from datetime import datetime
 import json
 import os
 import re
@@ -12,7 +13,7 @@ from urllib.parse import quote
 
 ORLA = Path(__file__).resolve().parents[2]
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+")
-PUSH = re.compile(rb" [0-9a-f]{40,64} .+ (\d+) [+-]\d{4}\tupdate by push$")
+PUSH = re.compile(rb" ([0-9a-f]{40,64}) .+ (\d+) [+-]\d{4}\tupdate by push$")
 
 
 def projects():
@@ -44,8 +45,8 @@ def latest_push(file, limit):
             stream.seek(max(0, size - 4096))
             lines = stream.read().splitlines()
         match = PUSH.search(lines[-1]) if lines else None
-        timestamp = int(match[1]) if match else 0
-        return timestamp if timestamp >= limit else None
+        if match and int(match[2]) >= limit:
+            return int(match[2]), match[1].decode("ascii")
     except OSError:
         return None
 
@@ -64,22 +65,22 @@ def scan(excluded):
             visited.add(directory)
             refs = Path(directory) / "logs/refs/remotes"
             for remote in git(root, "remote").splitlines():
-                pushes = [(file, when) for file in (refs / remote).rglob("*")
-                          if (when := latest_push(file, limit)) is not None]
+                pushes = [(file, push) for file in (refs / remote).rglob("*")
+                          if (push := latest_push(file, limit)) is not None]
                 if not pushes:
                     continue
                 repo = repository(git(root, "remote", "get-url", "--push", "--", remote))
                 if not repo or repo.split("/")[0].lower() == excluded.lower():
                     continue
-                for file, when in pushes:
+                for file, push in pushes:
                     branch = file.relative_to(refs / remote).as_posix()
                     if branch != "HEAD":
                         key = (repo, branch)
-                        candidates[key] = max(when, candidates.get(key, 0))
+                        candidates[key] = max(push, candidates.get(key, (0, "")))
         except (OSError, subprocess.SubprocessError):
             continue
-    return [{"repo": repo, "branch": branch, "time": when}
-            for (repo, branch), when in sorted(candidates.items(), key=lambda entry: (-entry[1], entry[0]))[:6]]
+    return [{"repo": repo, "branch": branch, "time": when, "sha": sha}
+            for (repo, branch), (when, sha) in sorted(candidates.items(), key=lambda entry: (-entry[1][0], entry[0]))[:6]]
 
 
 def api(endpoint, *fields):
@@ -88,6 +89,23 @@ def api(endpoint, *fields):
         command.extend(["-f", field])
     result = subprocess.run(command, capture_output=True, text=True, timeout=6, check=True)
     return json.loads(result.stdout)
+
+
+def already_covered(base_repo, head, candidate):
+    # Squash and rebase merges can leave the original branch ahead of base.
+    for page in range(1, 4):
+        pulls = api(f"repos/{base_repo}/pulls", "state=all", "head=" + head,
+                    "per_page=100", f"page={page}")
+        for pr in pulls:
+            if pr["state"] == "open" or pr["head"]["sha"] == candidate["sha"]:
+                return True
+            closed = datetime.fromisoformat(pr["closed_at"].replace("Z", "+00:00"))
+            if closed.timestamp() >= candidate["time"]:
+                return True
+        if len(pulls) < 100:
+            return False
+    # Avoid suggesting a duplicate if the history is too large to check.
+    return True
 
 
 def suggestions(candidates, excluded):
@@ -110,7 +128,7 @@ def suggestions(candidates, excluded):
             if same_repo and branch == base:
                 continue
             head = repo.split("/")[0] + ":" + branch
-            if api(f"repos/{base_repo}/pulls", "state=open", "head=" + head, "per_page=1"):
+            if already_covered(base_repo, head, candidate):
                 continue
             comparison = quote(base, safe="") + "..." + quote(branch if same_repo else head, safe=":")
             if api(f"repos/{base_repo}/compare/{comparison}", "per_page=1").get("ahead_by", 0) > 0:

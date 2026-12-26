@@ -227,11 +227,17 @@ panel without acknowledging its comments.
   Disable Inbox in widget settings to skip the notification request.
 - **Reviews** shows up to 20 open PRs awaiting your review.
 - **My PRs** shows your open PRs with review decisions, drafts, conflicts,
-  checks and change size. **New PR** opens a separate list of recently
+  checks and change size. Choose **Priority** (default) or **Newest first**
+  by creation date in the footer. Orla remembers the choice per account.
+  **New PR** opens a separate list of recently
   pushed branches without a pull request. Open **…** for branch and URL copying, branch
   workflows and previews of unresolved discussions in the first 50 threads.
   Filter multiple conversations by file, author or preview text, or hide
   outdated threads. Select a preview to open the conversation on GitHub.
+- **Hidden** stores PR links locally for your GitHub account. Select the
+  crossed-out eye in **My PRs** or **Reviews** to hide a PR and mute its
+  PR alerts. Inbox notifications stay separate. Select the eye in **Hidden**
+  to restore it. PRs outside the current lists remain available as saved links.
 - **Issues** shows up to 25 open issues assigned to you. Choose **New issue**
   and select a repository or enter `owner/repository`. Use **…** to comment
   on or close an assigned issue.

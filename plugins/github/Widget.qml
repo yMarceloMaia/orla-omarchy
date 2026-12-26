@@ -30,5 +30,10 @@ GithubTile {
     pushSuggestions: host.service.pushSuggestions
     onRefresh: host.service.refresh()
     readonly property bool keepOpen: opened
-    onOpenedChanged: if (opened) host.service.scanPushes(false)
+    onOpenedChanged: if (opened) {
+        if (!busy && (errorText || !activity.updated || Date.now() - Date.parse(activity.updated) >= 60000))
+            refresh()
+        else
+            host.service.scanPushes(true)
+    }
 }

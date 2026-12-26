@@ -49,6 +49,7 @@ class GitHubActivity(unittest.TestCase):
         self.assertIn("error", result["inbox"])
         self.assertEqual(result["issues"]["rows"][0]["labels"], ["bug"])
         pr = result["authored"]["rows"][0]
+        self.assertEqual(pr["created"], "2026-01-01")
         self.assertTrue(pr["conflict"])
         self.assertEqual(pr["unresolved"], 1)
         self.assertEqual(pr["threads"][0]["path"], "example.qml")
@@ -58,6 +59,15 @@ class GitHubActivity(unittest.TestCase):
         self.assertEqual(pr["checks"], "FAILURE")
         self.assertEqual(pr["decision"], "CHANGES_REQUESTED")
         self.assertEqual(result["alerts"][pr["url"]]["count"], 3)
+
+    def test_retry_without_monthly_breakdown(self, run):
+        for error in (subprocess.TimeoutExpired("gh", 30), subprocess.CalledProcessError(1, "gh")):
+            run.side_effect = [error, overview()]
+            result = github["github_activity"]("", False)
+            self.assertEqual(result["authored"]["rows"][0]["number"], 1)
+            self.assertNotIn("types", result["stats"]["monthly"][0])
+            self.assertIn("m1: contributionsCollection", run.call_args_list[-2].args[0][-3])
+            self.assertNotIn("m1: contributionsCollection", run.call_args.args[0][-3])
 
     def test_disabled_inbox_skips_request(self, run):
         run.return_value = overview()
