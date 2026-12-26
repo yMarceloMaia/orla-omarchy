@@ -34,6 +34,9 @@ Rectangle {
     readonly property bool omarchyLayout: slim || dockLayout === "omarchy"
     readonly property bool notch: dockLayout === "notch"
     readonly property bool bar: dockLayout === "bar"
+    readonly property bool segments: dockLayout === "segments"
+    // Room between the last two icons, where one capsule ends and the next begins.
+    readonly property int segmentBreak: segments ? 22 - icons.spacing : 0
     readonly property bool glass: finish === "glass"
     readonly property bool paper: finish === "paper"
     readonly property bool neon: finish === "neon"
@@ -88,7 +91,7 @@ Rectangle {
         id: dock
         readonly property int longEdge: preview.omarchyLayout || preview.notch ? (preview.vertical ? preview.height : preview.width) : preview.fillEdge
             ? (preview.vertical ? preview.height : preview.width) - 24
-            : icons.implicitWidth + 16
+            : icons.implicitWidth + 16 + preview.segmentBreak
         readonly property int shortEdge: preview.slim ? preview.iconEdge + 6 : preview.iconEdge + (preview.omarchyLayout ? 14 : 19) + preview.extraEdge
         width: preview.vertical ? shortEdge : longEdge
         height: preview.vertical ? longEdge : shortEdge
@@ -101,23 +104,38 @@ Rectangle {
             visible: preview.omarchyLayout
             color: Commons.Color.bar.background
         }
-        Rectangle {
-            anchors.fill: parent
-            visible: preview.bar
-            radius: Math.min(preview.rounding * (dock.shortEdge - preview.extraEdge) / (preview.iconSize + 16), width / 2, height / 2)
-            opacity: preview.fillOpacity
-            border.color: preview.dockDepth && !preview.neon ? Qt.alpha(preview.ink, 0.16) : preview.edgeColor
-            gradient: Gradient {
-                orientation: preview.vertical ? Gradient.Horizontal : Gradient.Vertical
-                GradientStop { position: 0; color: preview.rear }
-                GradientStop { position: 1; color: preview.front }
+        Component {
+            id: barSurface
+            Rectangle {
+                radius: Math.min(preview.rounding * (dock.shortEdge - preview.extraEdge) / (preview.iconSize + 16), width / 2, height / 2)
+                opacity: preview.fillOpacity
+                border.color: preview.dockDepth && !preview.neon ? Qt.alpha(preview.ink, 0.16) : preview.edgeColor
+                gradient: Gradient {
+                    orientation: preview.vertical ? Gradient.Horizontal : Gradient.Vertical
+                    GradientStop { position: 0; color: preview.rear }
+                    GradientStop { position: 1; color: preview.front }
+                }
+                DockSide {
+                    visible: preview.dockDepth
+                    vertical: preview.vertical
+                    leftEdge: preview.leftEdge
+                    radius: parent.radius
+                    color: Qt.darker(preview.base, 1.45)
+                }
             }
-            DockSide {
-                visible: preview.dockDepth
-                vertical: preview.vertical
-                leftEdge: preview.leftEdge
-                radius: parent.radius
-                color: Qt.darker(preview.base, 1.45)
+        }
+        Repeater {
+            model: preview.bar ? 1 : preview.segments ? 2 : 0
+            Loader {
+                required property int index
+                readonly property int tail: preview.iconEdge + 16
+                readonly property int length: !preview.segments ? dock.longEdge : index ? tail : dock.longEdge - tail - 6
+                readonly property int start: index ? dock.longEdge - tail : 0
+                x: preview.vertical ? 0 : start
+                y: preview.vertical ? start : 0
+                width: preview.vertical ? dock.width : length
+                height: preview.vertical ? length : dock.height
+                sourceComponent: barSurface
             }
         }
 
@@ -174,6 +192,8 @@ Rectangle {
                     width: preview.iconEdge
                     height: width
                     rotation: preview.vertical ? -90 : 0
+                    // Moves along the row, which is turned as a whole on the side edges.
+                    transform: Translate { x: preview.segmentBreak / 2 * (icon.index === 3 ? 1 : -1) }
                     TileRelief {
                         anchors.fill: parent
                         visible: preview.raised

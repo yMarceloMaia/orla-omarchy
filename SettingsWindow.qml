@@ -348,7 +348,7 @@ FloatingWindow {
                         dockLayout: page.dockLayout
                         finish: page.finish
                         position: page.cfg.position || "bottom"
-                        fillEdge: page.cfg.fillEdge === true && page.adjustableShape
+                        fillEdge: page.cfg.fillEdge === true && page.adjustableShape && page.dockLayout !== "segments"
                         iconSize: sizeSlider.value
                         extraThickness: thicknessSlider.value
                         dockDepth: page.cfg.dockDepth === true
@@ -382,7 +382,7 @@ FloatingWindow {
                                 Layout.columnSpan: page.compactLayout ? 1 : 2
                                 SettingsLabel { heading: true; text: "Layout" }
                                 SettingsChoices {
-                                    options: [["bar", "Bar"], ["islands", "Islands"], ["shelf", "3D Shelf"], ["notch", "Notch"], ["omarchy", "Omarchy"], ["slim", "Slim"]]
+                                    options: [["bar", "Bar"], ["islands", "Islands"], ["segments", "Segments"], ["shelf", "3D Shelf"], ["notch", "Notch"], ["omarchy", "Omarchy"], ["slim", "Slim"]]
                                     setting: "dockLayout"
                                     selected: page.dockLayout
                                 }
@@ -421,7 +421,7 @@ FloatingWindow {
                         }
                         SettingsDivider {}
                         SettingsToggle {
-                            visible: page.adjustableShape
+                            visible: page.adjustableShape && page.dockLayout !== "segments"
                             text: "Fill screen edge"
                             checked: page.cfg.fillEdge === true
                             onClicked: page.edited("fillEdge", checked)

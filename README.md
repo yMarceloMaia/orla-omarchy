@@ -83,7 +83,7 @@ ORLA="$HOME/.config/omarchy/plugins/marcelomaia.orla/orla"
 ## Layouts
 
 Choose **Appearance → Layout**. The live preview shows your changes.
-All six layouts work on the left, bottom and right edges.
+All seven layouts work on the left, bottom and right edges.
 
 ### Bar
 
@@ -96,6 +96,14 @@ A floating background wraps the icons. Adjust the corners or extend it across th
 Icons sit directly on the wallpaper, with individual controls for widgets.
 
 ![Orla running in the Islands layout](docs/layouts/islands.png)
+
+### Segments
+
+The apps share one capsule and the widgets another, with a gap between them.
+All finishes, corner rounding and **Depth effect** apply. Widgets drop their own
+background until you hover over or open them. **Raised 3D** keeps it.
+
+![Orla running in the Segments layout](docs/layouts/segments.png)
 
 ### 3D Shelf
 
@@ -123,7 +131,7 @@ Matches the system bar’s thickness, with a 22 px minimum. Monochrome widget ic
 
 ### Appearance options
 
-**Bar**, **3D Shelf** and **Notch** support Classic, Glass, Paper and Neon.
+**Bar**, **Segments**, **3D Shelf** and **Notch** support Classic, Glass, Paper and Neon.
 For Glass, adjust transparency under **Appearance**. Turn off **Panels follow
 the dock's glass** to set **Panel transparency** separately, from solid (0%) up. Background blur depends
 on the compositor. Bar and 3D Shelf also support **Fill screen edge**.

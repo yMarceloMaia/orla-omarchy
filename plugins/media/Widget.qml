@@ -12,6 +12,7 @@ MediaTile {
     edge: host.edge
     ink: host.ink
     surface: host.surface
+    flat: host.flatTiles === true
     readonly property bool manualIconOnly: host.preference("iconOnly", false)
     readonly property int dockExtraWidth: manualIconOnly ? 0 : 203
     iconOnly: manualIconOnly || host.compact === true
