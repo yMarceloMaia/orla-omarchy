@@ -1,6 +1,6 @@
 # Orla plugins · API v1
 
-Official widgets live under `plugins/<name>/` in this repository. Personal and third-party plugins can live in separate repositories. Install a third-party plugin by placing its directory under `~/.config/orla/plugins/` with the manifest at the top of that directory. Enable it in **Settings → Widgets**. To remove it, disable it and delete its directory. Preferences live in `~/.config/orla/settings.json`.
+Official widgets live under `plugins/<name>/` in this repository. Personal and third-party plugins can live in separate repositories. Install a third-party plugin by placing its directory under `~/.config/orla/plugins/` with the manifest at the top of that directory. Enable it in **Dock settings → Widgets**. To remove it, disable it and delete its directory. Preferences live in `~/.config/orla/settings.json`.
 
 ## Minimal example
 
@@ -13,9 +13,12 @@ Create a folder called `clock` with these two files.
   "apiVersion": 1,
   "id": "example.clock",
   "name": "Clock",
+  "description": "The time in hours and minutes.",
   "widget": "Widget.qml"
 }
 ```
+
+`description` is optional. It shows under the name in **Dock settings → Widgets**, so keep it to one short sentence.
 
 **Widget.qml**
 
@@ -50,7 +53,8 @@ Rectangle {
 
 - Choose a stable ID made of lowercase letters and digits, with dots or hyphens between segments. Official IDs take precedence. Third-party plugins start disabled.
 - Orla creates one widget per monitor and supplies the required `host` property. Use `implicitWidth` and `implicitHeight` to size the item. Set a `keepOpen` boolean while an interactive popup needs the dock to stay visible.
-- The widget receives `host.background`, `host.surface`, `host.accent`, and `host.ink`. Use `host.edge` for the icon size. The host also exposes `extent`, `vertical`, `leftEdge`, `screenWidth`, `screenHeight`, and `shown`.
+- The widget receives `host.background`, `host.surface`, `host.accent`, and `host.ink`. Use `host.edge` for the icon size. The host also exposes `extent`, `vertical`, `leftEdge`, `topEdge`, `screenWidth`, `screenHeight`, and `shown`.
+- In the Segments layout `host.flatTiles` is true and the dock draws one capsule behind all widgets, with a hairline between them. Orla hides the `background` of a Control until it is hovered or `keepOpen` is set. Other items can drop their own fill while `host.flatTiles` is true. Expose `keepFace: true` if the background carries information.
 - Use `host.panelRadius` for popup and panel backgrounds to follow the dock corner setting.
 - Widgets with wider summaries can expose `dockExtraWidth` for the space they need beyond `host.preferredEdge`. Use only `host.edge` in width when `host.compact` is true. Calculate `dockExtraWidth` from the preferred layout independently of responsive compaction.
 - Expose `ownsDockDrag: true` if the dock tile handles its own left-button drag. Orla adds a reorder grip along the top edge of that tile.

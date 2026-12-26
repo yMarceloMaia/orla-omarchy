@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 import json
 from contextlib import contextmanager
 import os
@@ -90,7 +90,7 @@ def dispatch(expr):
         raise RuntimeError("Hyprland rejected the operation")
 
 
-VISUAL_DEFAULTS = dict(extraClaudeProfile=None, githubExcludedOrg="", islands=False, dockLayout=None, dockFinish="classic", tileFill="classic", grassfieldTransitions=False, fileTray=True, usageCompact=False, githubCompact=False, usageWidget=False, githubWidget=False, mediaPlayer=True, glass=True, glassTransparency=60, dockRounding=None, dockExtraThickness=0, dockDepth=False, fillEdge=False, reduceMotion=False, launchAnimation=True, indicators=True, slimIndicatorStyle="line", appearance="system")
+VISUAL_DEFAULTS = dict(extraClaudeProfile=None, githubExcludedOrg="", islands=False, dockLayout=None, dockFinish="classic", tileFill="classic", grassfieldTransitions=False, fileTray=True, usageCompact=False, githubCompact=False, usageWidget=False, githubWidget=False, mediaPlayer=True, glass=True, glassTransparency=60, panelGlassTransparency=None, dockRounding=None, dockExtraThickness=0, dockDepth=False, fillEdge=False, reduceMotion=False, launchAnimation=True, indicators=True, slimIndicatorStyle="line", appearance="system")
 theme_path = Path(os.getenv("XDG_STATE_HOME", Path.home() / ".local/state")) / "omarchy/current/theme/colors.toml"
 visual_cache = {}
 visual_checked = -10.
@@ -339,7 +339,7 @@ def snapshot():
         client.update(workspace={"id": w["workspace"]["id"], "name": w["workspace"]["name"]}, parked=stored,
                       origin=origin(w) if stored else w["workspace"]["id"])
         clients.append(client)
-    monitors = [{k: m[k] for k in ("id", "name", "x", "y", "activeWorkspace", "specialWorkspace")} for m in query("monitors")]
+    monitors = [{k: m[k] for k in ("id", "name", "x", "y", "activeWorkspace", "specialWorkspace", "reserved") if k in m} for m in query("monitors")]
     workspaces = [{"id": w["id"], "name": w["name"]} for w in query("workspaces")
                   if not w["name"].startswith("special:")]
     return dict(plugins=discover(), visuals=system_visuals(), clients=clients, monitors=monitors,
@@ -352,7 +352,61 @@ def changed_fields(previous, current):
     return {key: value for key, value in current.items() if previous[key] != value}
 
 
-def watch(delta=False):
+def in_background(command):
+    """Run a command in a copy of this process: isolated like a new one, without the wait for Python to start."""
+    child = os.fork()
+    if child:
+        return child
+    try:
+        os.setsid()
+        # The feed belongs to the watcher alone.
+        with open(os.devnull, "r+b") as null:
+            os.dup2(null.fileno(), 0)
+            os.dup2(null.fileno(), 1)
+        main(*command)
+    except SystemExit as stop:
+        if stop.code:
+            print(stop.code, file=sys.stderr)
+    except Exception as error:
+        print(f"orla {command[0]}: {type(error).__name__}: {error}", file=sys.stderr)
+    finally:
+        sys.stderr.flush()
+        os._exit(0)
+
+
+def apply_setting(key, value):
+    """Save one setting and tell whether the file now holds it."""
+    try:
+        main("set", key, value)
+    except (SystemExit, OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"orla set {key}: {error}", file=sys.stderr)
+    return settings().get(key) == json.loads(value)
+
+
+class Commands:
+    """JSON lists from stdin, one per line: the dock's own requests, run by the process that already watches."""
+
+    def __init__(self):
+        self.buffer, self.children = b"", []
+
+    def reap(self):
+        self.children = [child for child in self.children if os.waitpid(child, os.WNOHANG)[0] == 0]
+
+    def read(self):
+        """Handle what arrived. Returns False once the dock is gone."""
+        data = os.read(0, 65536)
+        *lines, self.buffer = (self.buffer + data).split(b"\n")
+        for line in lines:
+            command = json.loads(line)
+            if command[0] != "set":
+                self.children.append(in_background(command))
+            elif not apply_setting(*command[1:]):
+                # The dock already shows the new value: hand back what is really saved.
+                print(json.dumps({"rejected": command[1], "cfg": settings()}), flush=True)
+        return bool(data)
+
+
+def watch(delta=False, commands=False):
     path = Path(os.environ["XDG_RUNTIME_DIR"]) / "hypr" / os.environ["HYPRLAND_INSTANCE_SIGNATURE"] / ".socket2.sock"
     with socket.socket(socket.AF_UNIX) as sock:
         sock.connect(str(path))
@@ -360,6 +414,7 @@ def watch(delta=False):
         previous = []
         history_file = CONFIG.parent / "recent-apps.json"
         history = json.loads(history_file.read_text()) if history_file.exists() else []
+        requests = Commands() if commands else None
         while True:
             state = snapshot()
             running = list(dict.fromkeys(c["initialClass"] or c["class"] for c in state["clients"] if c.get("mapped")))
@@ -376,8 +431,13 @@ def watch(delta=False):
                 payload = changed_fields(last, state) if delta else state
                 print(json.dumps(payload, separators=(",", ":")), flush=True)
                 last = state
-            if select.select([sock], [], [], 2)[0] and not sock.recv(65536):
+            ready = select.select([sock, 0] if requests else [sock], [], [], 2)[0]
+            if sock in ready and not sock.recv(65536):
                 return
+            if requests:
+                requests.reap()
+                if 0 in ready and not requests.read():
+                    return
 
 
 def show_settings():
@@ -538,7 +598,7 @@ def main(action, *args):
             shell_ipc("orla-overview", "toggle", monitor["name"], str(monitor["activeWorkspace"]["id"]))
         return
     if action == "watch":
-        watch(delta="--delta" in args)
+        watch(delta="--delta" in args, commands="--commands" in args)
     elif action == "cycle":
         import fcntl
         with (Path(os.environ["XDG_RUNTIME_DIR"]) / "orla-cycle.lock").open("a") as lock:

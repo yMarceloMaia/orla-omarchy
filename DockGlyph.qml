@@ -46,7 +46,7 @@ Item {
         fillMode: Image.PreserveAspectFit
         transform: Translate {
             x: glyph.edge === "left" ? glyph.liftDistance : glyph.edge === "right" ? -glyph.liftDistance : 0
-            y: glyph.edge === "bottom" ? -glyph.liftDistance : 0
+            y: glyph.edge === "bottom" ? -glyph.liftDistance : glyph.edge === "top" ? glyph.liftDistance : 0
         }
         smooth: true
         mipmap: true

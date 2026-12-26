@@ -1,0 +1,11 @@
+{
+  "apiVersion": 1,
+  "id": "orla.http",
+  "name": "HTTP Client",
+  "description": "Send and save API requests, like Postman or Insomnia.",
+  "widget": "Widget.qml",
+  "service": "Service.qml",
+  "setting": "plugin.orla.http.enabled",
+  "defaultEnabled": false,
+  "order": 60
+}

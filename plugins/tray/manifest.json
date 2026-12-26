@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "orla.tray",
   "name": "File Tray",
+  "description": "Hold files here while you move them between apps.",
   "widget": "Widget.qml",
   "setting": "fileTray",
   "defaultEnabled": true,

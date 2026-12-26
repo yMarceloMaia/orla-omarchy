@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "orla.reminders",
   "name": "Reminders",
+  "description": "Tasks with an alert at the time you choose.",
   "widget": "Widget.qml",
   "service": "Service.qml",
   "setting": "plugin.orla.reminders.enabled",

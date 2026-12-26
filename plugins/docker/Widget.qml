@@ -39,6 +39,7 @@ ToolButton {
         raised: tile.host.cfg.tileFill === "raised"
         vertical: tile.host.vertical
         leftEdge: tile.host.leftEdge
+        topEdge: tile.host.topEdge === true
     }
     contentItem: RowLayout {
         spacing: 4
@@ -100,7 +101,7 @@ ToolButton {
         visible: false
         color: "transparent"
         anchor.item: tile
-        anchor.edges: tile.host.vertical ? (tile.host.leftEdge ? Edges.Right : Edges.Left) : Edges.Top
+        anchor.edges: tile.host.vertical ? (tile.host.leftEdge ? Edges.Right : Edges.Left) : tile.host.topEdge ? Edges.Bottom : Edges.Top
         anchor.gravity: anchor.edges
         implicitWidth: Math.min(520, tile.host.screenWidth - 16)
         implicitHeight: Math.min(tile.svc?.online ? 500 : tile.svc?.locked ? 246 : 200, tile.host.screenHeight - tile.host.extent - 16)
@@ -132,7 +133,7 @@ ToolButton {
             ink: tile.host.ink
             background: tile.host.background
             glass: !!tile.host.glass
-            glassOpacity: tile.host.glassOpacity ?? 0.5
+            glassOpacity: tile.host.glassOpacity ?? 0.72
         }
         ColumnLayout {
             anchors.fill: parent

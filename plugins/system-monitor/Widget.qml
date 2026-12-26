@@ -161,6 +161,7 @@ ToolButton {
         raised: widget.host.cfg.tileFill === "raised"
         vertical: widget.host.vertical
         leftEdge: widget.host.leftEdge
+        topEdge: widget.host.topEdge === true
     }
 
     PopupWindow {
@@ -168,7 +169,7 @@ ToolButton {
         visible: false
         color: "transparent"
         anchor.item: widget
-        anchor.edges: widget.host.vertical ? (widget.host.leftEdge ? Edges.Right : Edges.Left) : Edges.Top
+        anchor.edges: widget.host.vertical ? (widget.host.leftEdge ? Edges.Right : Edges.Left) : widget.host.topEdge ? Edges.Bottom : Edges.Top
         anchor.gravity: anchor.edges
         implicitWidth: Math.min(330, widget.host.screenWidth - 16)
         implicitHeight: readings.implicitHeight + 36
@@ -179,7 +180,7 @@ ToolButton {
             ink: widget.host.ink
             background: widget.host.background
             glass: !!widget.host.glass
-            glassOpacity: widget.host.glassOpacity ?? 0.5
+            glassOpacity: widget.host.glassOpacity ?? 0.72
         }
         ColumnLayout {
             id: readings

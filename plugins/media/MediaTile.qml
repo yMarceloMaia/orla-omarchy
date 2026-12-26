@@ -16,8 +16,11 @@ Rectangle {
     required property color accent
     required property bool shown
     property bool active: false
+    // The dock draws the background: the tile only shows its own while its panel is open.
+    property bool flat: false
     property bool vertical: false
     property bool leftEdge: false
+    property bool topEdge: false
     readonly property var player: {
         if (!enabled || iconOnly) return null;
         const players = Mpris.players.values;
@@ -29,8 +32,8 @@ Rectangle {
     width: compact ? edge : edge + 203
     height: edge
     radius: Math.min(12, edge / 4)
-    color: active ? Qt.tint(surface, Qt.alpha(accent, 0.17)) : surface
-    border.width: active ? 1.5 : 1
+    color: active ? Qt.tint(surface, Qt.alpha(accent, 0.17)) : flat ? "transparent" : surface
+    border.width: active ? 1.5 : flat ? 0 : 1
     border.color: active ? Qt.alpha(accent, 0.9) : Qt.alpha(ink, 0.17)
 
     ActiveMark {
@@ -38,6 +41,7 @@ Rectangle {
         tone: tile.accent
         vertical: tile.vertical
         leftEdge: tile.leftEdge
+        topEdge: tile.topEdge
     }
 
     WidgetBevel { ink: tile.ink; visible: tile.raisedFill }

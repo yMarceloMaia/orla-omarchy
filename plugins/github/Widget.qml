@@ -9,10 +9,11 @@ GithubTile {
     inboxEnabled: host.service.inboxEnabled
     vertical: host.vertical
     leftEdge: host.leftEdge
+    topEdge: host.topEdge === true
     surface: host.background
     panelRadius: host.panelRadius ?? 12
     glass: !!host.glass
-    glassOpacity: host.glassOpacity ?? 0.5
+    glassOpacity: host.glassOpacity ?? 0.72
     readonly property bool manualCompact: host.cfg.githubCompact === true
     readonly property int dockExtraWidth: manualCompact ? 0 : 105
     compact: manualCompact || host.compact === true
@@ -29,5 +30,10 @@ GithubTile {
     pushSuggestions: host.service.pushSuggestions
     onRefresh: host.service.refresh()
     readonly property bool keepOpen: opened
-    onOpenedChanged: if (opened) host.service.scanPushes(false)
+    onOpenedChanged: if (opened) {
+        if (!busy && (errorText || !activity.updated || Date.now() - Date.parse(activity.updated) >= 60000))
+            refresh()
+        else
+            host.service.scanPushes(true)
+    }
 }

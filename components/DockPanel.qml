@@ -50,8 +50,8 @@ PanelWindow {
     }
     anchors.left: fullSurface || !host.vertical || host.leftEdge
     anchors.right: fullSurface || (host.vertical && !host.leftEdge)
-    anchors.bottom: fullSurface || !host.vertical
-    anchors.top: fullSurface || host.vertical
+    anchors.bottom: fullSurface || (!host.vertical && !host.topEdge)
+    anchors.top: fullSurface || host.vertical || host.topEdge
     readonly property point tileCenter: visible && dock ? tile.mapToItem(dock.contentItem, tile.width / 2, tile.height / 2) : Qt.point(0, 0)
     readonly property int cardWidth: Math.min(preferredWidth, host.screenWidth - 16)
     readonly property int cardHeight: Math.min(fixedHeight || frame.implicitHeight + 36, maxHeight, host.screenHeight - host.extent - 16)
@@ -59,11 +59,11 @@ PanelWindow {
     readonly property int cardX: host.vertical ? (host.leftEdge ? host.extent : host.screenWidth - host.extent - cardWidth)
         : Math.max(0, Math.min(host.screenWidth - cardWidth, (host.screenWidth - (dock?.width ?? 0)) / 2 + tileCenter.x - cardWidth / 2))
     readonly property int cardY: host.vertical ? Math.max(0, Math.min(host.screenHeight - cardHeight, (host.screenHeight - (dock?.height ?? 0)) / 2 + tileCenter.y - cardHeight / 2))
-        : host.screenHeight - host.extent - cardHeight
+        : host.topEdge ? host.extent : host.screenHeight - host.extent - cardHeight
     margins.left: fullSurface ? 0 : host.vertical ? host.extent : cardX
     margins.right: fullSurface ? 0 : host.vertical ? host.extent : 0
-    margins.bottom: fullSurface ? 0 : host.vertical ? 0 : host.extent
-    margins.top: fullSurface ? 0 : host.vertical ? cardY : 0
+    margins.bottom: fullSurface ? 0 : host.vertical || host.topEdge ? 0 : host.extent
+    margins.top: fullSurface ? 0 : host.vertical || host.topEdge ? cardY : 0
     implicitWidth: cardWidth
     implicitHeight: cardHeight
     mask: fullSurface ? cardRegion : null
@@ -82,7 +82,7 @@ PanelWindow {
         ink: panel.host.ink
         background: panel.host.background
         glass: !!panel.host.glass
-        glassOpacity: panel.host.glassOpacity ?? 0.5
+        glassOpacity: panel.host.glassOpacity ?? 0.72
     }
     ColumnLayout {
         id: frame

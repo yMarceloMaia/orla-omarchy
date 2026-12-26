@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as C
 import Quickshell
+import "components"
 
 FloatingWindow {
     id: page
@@ -15,10 +16,14 @@ FloatingWindow {
     required property color glassOutline
     required property real glassOpacity
     required property real glassTransparency
+    required property real panelGlassTransparency
+    required property bool blurAvailable
+    readonly property bool panelsFollowDock: !Number.isFinite(cfg.panelGlassTransparency)
     required property int dockExtraThickness
     property real dockRounding: 21
     readonly property real roundingPreview: roundingSlider.value
     readonly property real glassPreviewTransparency: glassSlider.value
+    readonly property real panelGlassPreviewTransparency: panelGlassSlider.value
     required property var catalog
     required property var cfg
     signal edited(string key, var value)
@@ -43,133 +48,235 @@ FloatingWindow {
     readonly property bool supportsFinish: !slim && dockLayout !== "islands" && dockLayout !== "omarchy"
     readonly property bool adjustableShape: supportsFinish && dockLayout !== "notch"
     readonly property bool glassFinish: supportsFinish && finish === "glass"
+    readonly property bool stretches: adjustableShape && dockLayout !== "segments"
+    readonly property var layouts: [
+        {id: "bar", name: "Bar", hint: "One floating background behind all the icons."},
+        {id: "islands", name: "Islands", hint: "No background: icons and widgets sit on the wallpaper."},
+        {id: "segments", name: "Segments", hint: "Apps in one capsule, widgets in another."},
+        {id: "shelf", name: "3D Shelf", hint: "Icons stand on a shelf drawn in perspective."},
+        {id: "notch", name: "Notch", hint: "Grows out of the screen edge with curved ends."},
+        {id: "omarchy", name: "Omarchy", hint: "Runs along the whole edge in the system bar's colors."},
+        {id: "slim", name: "Slim", hint: "As thin as the system bar, with small icons."}
+    ]
+    readonly property string layoutName: layouts.find(entry => entry.id === dockLayout)?.name ?? ""
     readonly property var sections: [
-        {name: "Appearance", hint: "Layout, finish and motion"},
-        {name: "Windows", hint: "Visibility and minimized apps"},
-        {name: "Widgets", hint: "Choose what appears on the dock"},
-        {name: "Folders", hint: "Keep frequently used folders nearby"}
+        {name: "Layout", glyph: "dock", hint: "The dock's shape, place and size"},
+        {name: "Appearance", glyph: "drop", hint: "Colors, finish and transparency"},
+        {name: "Behavior", glyph: "sliders", hint: "Hiding, animations and windows"},
+        {name: "Widgets", glyph: "grid", hint: "Drag a widget along the dock to change its place"},
+        {name: "Folders", glyph: "folder", hint: "Keep the folders you use most on the dock"}
     ]
     property int section: 0
     onSectionChanged: if (scroll?.contentItem) scroll.contentItem.contentY = 0
 
-    component SettingsLabel: C.Label {
-        property bool heading: false
-        color: page.ink
-        textFormat: Text.PlainText
-        Layout.fillWidth: heading
-        font.pixelSize: heading ? 15 : 13
-        font.weight: heading ? Font.DemiBold : Font.Normal
+    function enabledWidgets() {
+        let count = 0;
+        for (let i = 0; i < catalog.count; ++i) {
+            const widget = catalog.get(i);
+            if (cfg[widget.setting] ?? widget.defaultOn) ++count;
+        }
+        return count;
     }
 
-    component SettingsDivider: Rectangle {
+    component SettingsLabel: C.Label {
+        color: page.ink
+        textFormat: Text.PlainText
+        font.pixelSize: 13
+    }
+
+    component SettingsNote: SettingsLabel {
         Layout.fillWidth: true
-        implicitHeight: 1
+        color: page.muted
+        font.pixelSize: 12
+        wrapMode: Text.WordWrap
+    }
+
+    // What a setting is called and, in one sentence, what it does.
+    component SettingsText: ColumnLayout {
+        id: words
+        property string title
+        property string detail
+        spacing: 2
+        SettingsLabel {
+            Layout.fillWidth: true
+            text: words.title
+            font.weight: Font.Medium
+            wrapMode: Text.WordWrap
+        }
+        SettingsNote {
+            visible: !!words.detail
+            text: words.detail
+        }
+    }
+
+    // Settings that belong together: a quiet heading over one card, with a hairline between rows.
+    component SettingsGroup: ColumnLayout {
+        id: group
+        property string title
+        default property alias rows: body.data
+        Layout.fillWidth: true
+        spacing: 7
+        SettingsLabel {
+            visible: !!group.title
+            Layout.leftMargin: 2
+            text: group.title
+            color: page.muted
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: body.implicitHeight
+            radius: 10
+            color: page.panel
+            border.color: page.line
+            ColumnLayout {
+                id: body
+                width: parent.width
+                spacing: 0
+            }
+        }
+    }
+
+    component SettingsRule: Rectangle {
+        // The first visible row has none.
+        property Item row: parent
+        visible: row.y > 0
+        x: 14
+        width: parent.width - 28
+        height: 1
         color: page.line
+    }
+
+    // A setting with its control on the right, or below the text where the window is narrow.
+    component SettingsRow: Item {
+        id: row
+        property string title
+        property string detail
+        default property alias control: slot.data
+        Layout.fillWidth: true
+        implicitHeight: Math.max(54, line.implicitHeight + 22)
+        SettingsRule {}
+        GridLayout {
+            id: line
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            anchors.verticalCenter: parent.verticalCenter
+            columns: page.compactLayout ? 1 : 2
+            columnSpacing: 18
+            rowSpacing: 8
+            SettingsText {
+                Layout.fillWidth: true
+                title: row.title
+                detail: row.detail
+            }
+            RowLayout {
+                id: slot
+                Layout.fillWidth: page.compactLayout
+                spacing: 8
+            }
+        }
     }
 
     component SettingsAction: C.Button {
         id: button
         HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
-        implicitHeight: 35
-        leftPadding: 11
-        rightPadding: 11
+        implicitHeight: 32
+        leftPadding: 12
+        rightPadding: 12
         hoverEnabled: true
+        opacity: enabled ? 1 : 0.45
         contentItem: SettingsLabel {
             text: button.text
-            font.weight: button.checked ? Font.DemiBold : Font.Normal
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }
         background: Rectangle {
             radius: 7
-            color: button.checked ? Qt.alpha(page.accent, 0.17) : Qt.alpha(page.ink, button.hovered ? 0.11 : 0.055)
-            border.color: button.visualFocus ? page.accent : button.checked ? Qt.alpha(page.accent, 0.52) : page.line
+            color: Qt.alpha(page.ink, button.hovered ? 0.11 : 0.055)
+            border.color: button.visualFocus ? page.accent : page.line
         }
     }
 
     component SettingsNavItem: C.Button {
         id: item
+        required property string glyph
         HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
         hoverEnabled: true
-        leftPadding: page.compactLayout ? 6 : 15
-        rightPadding: page.compactLayout ? 6 : 12
-        implicitHeight: 40
-        contentItem: SettingsLabel {
-            text: item.text
-            horizontalAlignment: page.compactLayout ? Text.AlignHCenter : Text.AlignLeft
-            verticalAlignment: Text.AlignVCenter
-            font.weight: item.checked ? Font.DemiBold : Font.Medium
-            elide: Text.ElideRight
+        leftPadding: page.compactLayout ? 3 : 12
+        rightPadding: page.compactLayout ? 3 : 10
+        implicitHeight: 38
+        contentItem: RowLayout {
+            spacing: 10
+            LineIcon {
+                visible: !page.compactLayout
+                name: item.glyph
+                color: item.checked ? page.accent : page.muted
+            }
+            SettingsLabel {
+                Layout.fillWidth: true
+                text: item.text
+                horizontalAlignment: page.compactLayout ? Text.AlignHCenter : Text.AlignLeft
+                font.weight: item.checked ? Font.DemiBold : Font.Medium
+                elide: Text.ElideRight
+            }
         }
         background: Rectangle {
             radius: 8
             color: item.checked ? Qt.alpha(page.accent, 0.15) : item.hovered ? Qt.alpha(page.ink, 0.06) : "transparent"
             border.color: item.visualFocus ? page.accent : "transparent"
-            Rectangle {
-                visible: item.checked
-                x: page.compactLayout ? (parent.width - width) / 2 : 0
-                y: page.compactLayout ? parent.height - height : 9
-                width: page.compactLayout ? 22 : 3
-                height: page.compactLayout ? 2 : parent.height - 18
-                radius: 2
-                color: page.accent
-            }
         }
     }
 
-    component SettingsChoices: RowLayout {
-        id: choices
+    // One of a few options. An option can explain itself: its hint shows while it is selected.
+    component SettingsChoice: SettingsRow {
+        id: choice
         required property var options
         required property string setting
         required property string selected
-        Layout.fillWidth: true
-        spacing: 5
-        Repeater {
-            model: choices.options
-            SettingsAction {
-                required property var modelData
-                Layout.fillWidth: true
-                Layout.preferredWidth: 1
-                leftPadding: 4
-                rightPadding: 4
-                text: modelData[1]
-                checked: choices.selected === modelData[0]
-                onClicked: page.edited(choices.setting, modelData[0])
-            }
+        detail: options.find(option => option.id === selected)?.hint ?? ""
+        SegmentedTabs {
+            ink: page.ink
+            tone: page.accent
+            motion: page.motion
+            model: choice.options
+            current: choice.selected
+            onPicked: id => page.edited(choice.setting, id)
         }
     }
 
-    component SettingsRange: ColumnLayout {
+    component SettingsRange: SettingsRow {
         id: range
-        required property string label
         required property string unit
         required property string setting
         required property real savedValue
-        property bool canReset: false
+        // What "Use default" saves, and whether the setting already has it.
+        property var fallback: null
+        property bool atDefault: savedValue === fallback
         property alias from: slider.from
         property alias to: slider.to
         property alias stepSize: slider.stepSize
         readonly property real value: slider.value
-        Layout.fillWidth: true
-        spacing: 1
-        RowLayout {
-            Layout.fillWidth: true
-            SettingsLabel { text: range.label; Layout.fillWidth: true }
-            SettingsLabel { text: Math.round(range.value) + range.unit; color: page.muted }
-            SettingsAction {
-                visible: range.canReset
-                text: "Use default"
-                implicitHeight: 27
-                Accessible.name: "Use default for " + range.label
-                onClicked: page.edited(range.setting, null)
-            }
+        IconButton {
+            // Keeps its place beside the text, so nothing moves when it shows up.
+            visible: enabled || !page.compactLayout
+            opacity: enabled ? 1 : 0
+            enabled: !range.atDefault
+            ink: page.ink
+            glyph: "restart"
+            tip: "Use default"
+            Accessible.name: "Use default for " + range.title
+            onClicked: page.edited(range.setting, range.fallback)
         }
         C.Slider {
             id: slider
-            Layout.fillWidth: true
+            Layout.fillWidth: page.compactLayout
+            Layout.preferredWidth: 190
             implicitHeight: 29
-            Accessible.name: range.label
+            Accessible.name: range.title
             value: range.savedValue
             background: Rectangle {
                 x: slider.leftPadding
@@ -200,27 +307,44 @@ FloatingWindow {
             onMoved: if (!pressed && value !== range.savedValue)
                 page.edited(range.setting, value)
         }
+        SettingsLabel {
+            Layout.preferredWidth: 38
+            text: Math.round(range.value) + range.unit
+            horizontalAlignment: Text.AlignRight
+            color: page.muted
+            font.features: { "tnum": 1 }
+        }
     }
 
     component SettingsToggle: C.Switch {
         id: toggle
+        property string detail
+        property real reserved: 0
         HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
         Layout.fillWidth: true
-        implicitHeight: 43
-        leftPadding: 10
-        rightPadding: 10
+        implicitHeight: Math.max(detail ? 54 : 44, contentItem.implicitHeight + 22)
+        leftPadding: 14
+        rightPadding: 14
         hoverEnabled: true
-        contentItem: SettingsLabel {
-            text: toggle.text
-            rightPadding: 48
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.WordWrap
+        Accessible.description: detail
+        contentItem: Item {
+            implicitHeight: words.implicitHeight
+            SettingsText {
+                id: words
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.rightMargin: 52 + toggle.reserved
+                anchors.verticalCenter: parent.verticalCenter
+                title: toggle.text
+                detail: toggle.detail
+            }
         }
         background: Rectangle {
-            radius: 7
-            color: toggle.hovered ? Qt.alpha(page.ink, 0.05) : "transparent"
+            radius: 10
+            color: toggle.hovered ? Qt.alpha(page.ink, 0.035) : "transparent"
             border.color: toggle.visualFocus ? page.accent : "transparent"
         }
+        SettingsRule {}
         indicator: Rectangle {
             x: toggle.width - width - toggle.rightPadding
             y: (toggle.height - height) / 2
@@ -263,14 +387,14 @@ FloatingWindow {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 14
-                spacing: 5
+                spacing: 4
                 SettingsLabel {
                     text: "Orla"
-                    font.pixelSize: 23
+                    font.pixelSize: 21
                     font.weight: Font.DemiBold
                     Layout.leftMargin: 12
                     Layout.topMargin: 7
-                    Layout.bottomMargin: 17
+                    Layout.bottomMargin: 15
                 }
                 Repeater {
                     model: page.sections
@@ -279,6 +403,7 @@ FloatingWindow {
                         required property var modelData
                         Layout.fillWidth: true
                         text: modelData.name
+                        glyph: modelData.glyph
                         checked: page.section === index
                         onClicked: page.section = index
                     }
@@ -290,8 +415,9 @@ FloatingWindow {
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: page.compactLayout ? 16 : 25
-            spacing: 12
+            Layout.margins: page.compactLayout ? 16 : 24
+            Layout.bottomMargin: 0
+            spacing: 14
 
             RowLayout {
                 visible: page.compactLayout
@@ -303,25 +429,53 @@ FloatingWindow {
                         required property int index
                         required property var modelData
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 1
                         text: modelData.name
+                        glyph: modelData.glyph
                         checked: page.section === index
                         onClicked: page.section = index
                     }
                 }
             }
             ColumnLayout {
-                spacing: 3
-                Layout.bottomMargin: 2
+                Layout.leftMargin: 2
+                spacing: 2
                 SettingsLabel {
                     text: page.sections[page.section].name
-                    font.pixelSize: 26
+                    font.pixelSize: 21
                     font.weight: Font.DemiBold
                 }
-                SettingsLabel {
+                SettingsNote {
                     text: page.sections[page.section].hint
-                    color: page.muted
+                    font.pixelSize: 13
                 }
+            }
+
+            // Stays in view while the settings scroll, so every change shows right away.
+            DockSettingsPreview {
+                raised: !page.slim && page.cfg.tileFill === "raised"
+                visible: page.section < 2
+                Layout.fillWidth: true
+                Layout.preferredHeight: 150
+                dockLayout: page.dockLayout
+                finish: page.finish
+                position: page.cfg.position || "bottom"
+                fillEdge: page.cfg.fillEdge === true && page.stretches
+                iconSize: sizeSlider.value
+                extraThickness: thicknessSlider.value
+                dockDepth: page.cfg.dockDepth === true
+                rounding: roundingSlider.value
+                indicators: page.cfg.indicators ?? true
+                slimIndicatorStyle: page.cfg.slimIndicatorStyle || "line"
+                lightMode: page.lightMode
+                accent: page.accent
+                surface: page.color
+                ink: page.themeInk
+                classicTranslucent: page.cfg.glass ?? true
+                glassTop: page.glassTop
+                glassBottom: page.glassBottom
+                glassFace: page.glassFace
+                glassOutline: page.glassOutline
+                glassOpacity: page.glassOpacity
             }
 
             C.ScrollView {
@@ -334,244 +488,365 @@ FloatingWindow {
 
                 ColumnLayout {
                     width: scroll.availableWidth
-                    spacing: 13
-
-                    DockSettingsPreview {
-                        raised: !page.slim && page.cfg.tileFill === "raised"
-                        visible: page.section === 0
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: page.compactLayout ? 145 : 170
-                        dockLayout: page.dockLayout
-                        finish: page.finish
-                        position: page.cfg.position || "bottom"
-                        fillEdge: page.cfg.fillEdge === true && page.adjustableShape
-                        iconSize: sizeSlider.value
-                        extraThickness: thicknessSlider.value
-                        dockDepth: page.cfg.dockDepth === true
-                        rounding: roundingSlider.value
-                        indicators: page.cfg.indicators ?? true
-                        slimIndicatorStyle: page.cfg.slimIndicatorStyle || "line"
-                        lightMode: page.lightMode
-                        accent: page.accent
-                        surface: page.color
-                        ink: page.themeInk
-                        classicTranslucent: page.cfg.glass ?? true
-                        glassTop: page.glassTop
-                        glassBottom: page.glassBottom
-                        glassFace: page.glassFace
-                        glassOutline: page.glassOutline
-                        glassOpacity: page.glassOpacity
-                    }
+                    spacing: 0
 
                     ColumnLayout {
                         visible: page.section === 0
                         Layout.fillWidth: true
-                        spacing: 12
-                        GridLayout {
-                            Layout.fillWidth: true
-                            columns: page.compactLayout ? 1 : 2
-                            columnSpacing: 16
-                            rowSpacing: 10
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                Layout.columnSpan: page.compactLayout ? 1 : 2
-                                SettingsLabel { heading: true; text: "Layout" }
-                                SettingsChoices {
-                                    options: [["bar", "Bar"], ["islands", "Islands"], ["shelf", "3D Shelf"], ["notch", "Notch"], ["omarchy", "Omarchy"], ["slim", "Slim"]]
-                                    setting: "dockLayout"
-                                    selected: page.dockLayout
-                                }
-                            }
-                            ColumnLayout {
-                                visible: page.supportsFinish
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                SettingsLabel { heading: true; text: "Finish" }
-                                SettingsChoices {
-                                    options: [["classic", "Classic"], ["glass", "Glass"], ["paper", "Paper"], ["neon", "Neon"]]
-                                    setting: "dockFinish"
-                                    selected: page.finish
-                                }
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                SettingsLabel { heading: true; text: "Position" }
-                                SettingsChoices {
-                                    options: [["left", "Left"], ["bottom", "Bottom"], ["right", "Right"]]
-                                    setting: "position"
-                                    selected: page.cfg.position || "bottom"
-                                }
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                SettingsLabel { heading: true; text: "Theme" }
-                                SettingsChoices {
-                                    options: [["system", "System"], ["light", "Light"], ["dark", "Dark"]]
-                                    setting: "appearance"
-                                    selected: page.cfg.appearance || "system"
-                                }
-                            }
-                        }
-                        SettingsDivider {}
-                        SettingsToggle {
-                            visible: page.adjustableShape
-                            text: "Fill screen edge"
-                            checked: page.cfg.fillEdge === true
-                            onClicked: page.edited("fillEdge", checked)
-                        }
-                        SettingsLabel { visible: page.slim; heading: true; text: "Window indicator" }
-                        SettingsChoices {
-                            visible: page.slim
-                            options: [["line", "Line"], ["dot", "Dot"], ["pill", "Pill"]]
-                            setting: "slimIndicatorStyle"
-                            selected: page.cfg.slimIndicatorStyle || "line"
-                        }
-                        SettingsLabel { visible: !page.slim; heading: true; text: "Icon and widget fill" }
-                        SettingsChoices {
-                            options: [["classic", "Classic"], ["raised", "Raised 3D"]]
-                            visible: !page.slim
-                            setting: "tileFill"
-                            selected: page.cfg.tileFill || "classic"
-                        }
-                        SettingsRange {
-                            visible: !page.slim
-                            id: sizeSlider
-                            label: "Icon size"
-                            unit: " px"
-                            setting: "size"
-                            savedValue: page.cfg.size ?? 46
-                            from: 30; to: 68; stepSize: 2
-                        }
-                        SettingsRange {
-                            visible: !page.slim
-                            id: thicknessSlider
-                            label: page.cfg.position === "left" || page.cfg.position === "right" ? "Extra dock width" : "Extra dock height"
-                            unit: " px"
-                            setting: "dockExtraThickness"
-                            savedValue: page.dockExtraThickness
-                            from: 0; to: 40; stepSize: 1
-                        }
-                        SettingsRange {
-                            id: roundingSlider
-                            label: !page.adjustableShape ? "Widget panel rounding" : "Corner rounding"
-                            unit: " px"
-                            setting: "dockRounding"
-                            savedValue: page.dockRounding
-                            canReset: Number.isFinite(page.cfg.dockRounding)
-                            from: 0; to: 36; stepSize: 1
-                        }
-                        SettingsRange {
-                            id: glassSlider
-                            visible: page.glassFinish
-                            label: "Glass transparency"
-                            unit: "%"
-                            setting: "glassTransparency"
-                            savedValue: page.glassTransparency
-                            from: 0; to: 100; stepSize: 1
-                        }
-                        SettingsToggle {
-                            visible: page.adjustableShape
-                            text: "Depth effect"
-                            checked: page.cfg.dockDepth === true
-                            onClicked: page.edited("dockDepth", checked)
-                        }
-                        SettingsToggle {
-                            visible: page.supportsFinish && page.finish === "classic"
-                            text: "Translucent background"
-                            checked: page.cfg.glass ?? true
-                            onClicked: page.edited("glass", checked)
-                        }
-                        SettingsDivider {}
+                        Layout.bottomMargin: 24
+                        spacing: 18
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 1
-                            SettingsToggle {
-                                visible: !page.slim
-                                text: "Magnify icons on hover"
-                                checked: page.cfg.zoom ?? true
-                                onClicked: page.edited("zoom", checked)
+                            spacing: 8
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: page.compactLayout ? 4 : 7
+                                columnSpacing: 6
+                                rowSpacing: 6
+                                uniformCellWidths: true
+                                Repeater {
+                                    model: page.layouts
+                                    C.AbstractButton {
+                                        id: card
+                                        required property var modelData
+                                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                        Layout.fillWidth: true
+                                        implicitHeight: 74
+                                        hoverEnabled: true
+                                        checked: page.dockLayout === modelData.id
+                                        Accessible.role: Accessible.RadioButton
+                                        Accessible.name: modelData.name
+                                        Accessible.description: modelData.hint
+                                        Accessible.checked: checked
+                                        onClicked: page.edited("dockLayout", modelData.id)
+                                        background: Rectangle {
+                                            radius: 9
+                                            color: card.checked ? Qt.alpha(page.accent, 0.15) : card.hovered ? Qt.alpha(page.ink, 0.07) : page.panel
+                                            border.width: card.visualFocus ? 2 : 1
+                                            border.color: card.visualFocus ? page.accent : card.checked ? Qt.alpha(page.accent, 0.6) : page.line
+                                        }
+                                        contentItem: Item {
+                                            LayoutGlyph {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                y: 7
+                                                width: Math.min(implicitWidth, parent.width - 10)
+                                                height: width * implicitHeight / implicitWidth
+                                                layout: card.modelData.id
+                                                ink: card.checked ? page.accent : page.ink
+                                                opacity: card.checked || card.hovered ? 1 : 0.7
+                                            }
+                                            SettingsLabel {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                anchors.bottom: parent.bottom
+                                                anchors.bottomMargin: 7
+                                                text: card.modelData.name
+                                                font.pixelSize: 12
+                                                font.weight: card.checked ? Font.DemiBold : Font.Normal
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            SettingsNote {
+                                Layout.leftMargin: 2
+                                text: page.layouts.find(entry => entry.id === page.dockLayout)?.hint ?? ""
+                            }
+                        }
+                        SettingsGroup {
+                            title: "Place"
+                            SettingsChoice {
+                                title: "Position"
+                                detail: "The side of the screen the dock sits on."
+                                options: [{id: "left", label: "Left"}, {id: "top", label: "Top"}, {id: "bottom", label: "Bottom"}, {id: "right", label: "Right"}]
+                                setting: "position"
+                                selected: page.cfg.position || "bottom"
                             }
                             SettingsToggle {
-                                visible: !page.slim
-                                text: "Animate app launches"
-                                checked: page.cfg.launchAnimation ?? true
-                                onClicked: page.edited("launchAnimation", checked)
+                                visible: page.stretches
+                                text: "Fill screen edge"
+                                detail: "Stretches the dock from corner to corner."
+                                checked: page.cfg.fillEdge === true
+                                onClicked: page.edited("fillEdge", checked)
                             }
-                            SettingsToggle {
-                                text: "Reduce motion"
-                                checked: page.cfg.reduceMotion ?? false
-                                onClicked: page.edited("reduceMotion", checked)
+                        }
+                        SettingsGroup {
+                            visible: !page.slim
+                            title: "Size"
+                            SettingsRange {
+                                id: sizeSlider
+                                title: "Icon size"
+                                detail: "Or drag the divider on the dock itself."
+                                unit: " px"
+                                setting: "size"
+                                savedValue: page.cfg.size ?? 46
+                                fallback: 46
+                                from: 30; to: 68; stepSize: 2
                             }
+                            SettingsRange {
+                                id: thicknessSlider
+                                title: "Extra thickness"
+                                detail: "Adds room around the icons."
+                                unit: " px"
+                                setting: "dockExtraThickness"
+                                savedValue: page.dockExtraThickness
+                                fallback: 0
+                                from: 0; to: 40; stepSize: 1
+                            }
+                        }
+                        SettingsNote {
+                            visible: page.slim
+                            Layout.leftMargin: 2
+                            text: "Slim takes its size from the system bar, so there is no icon size to choose."
                         }
                     }
 
                     ColumnLayout {
                         visible: page.section === 1
                         Layout.fillWidth: true
-                        spacing: 3
-                        SettingsToggle {
-                            text: "Auto-hide the dock"
-                            checked: page.cfg.auto ?? true
-                            onClicked: page.edited("auto", checked)
+                        Layout.bottomMargin: 24
+                        spacing: 18
+                        SettingsGroup {
+                            title: "Colors"
+                            SettingsChoice {
+                                title: "Theme"
+                                options: [
+                                    {id: "system", label: "System", hint: "Follows your Omarchy theme."},
+                                    {id: "light", label: "Light", hint: "Always light, whatever the Omarchy theme."},
+                                    {id: "dark", label: "Dark", hint: "Always dark, whatever the Omarchy theme."}
+                                ]
+                                setting: "appearance"
+                                selected: page.cfg.appearance || "system"
+                            }
                         }
-                        SettingsToggle {
-                            text: "Show app window indicators"
-                            checked: page.cfg.indicators ?? true
-                            onClicked: page.edited("indicators", checked)
+                        SettingsGroup {
+                            title: "Dock"
+                            SettingsRow {
+                                visible: !page.supportsFinish
+                                title: "Finish"
+                                detail: page.dockLayout === "islands" ? "Islands has no background, so it has no finish."
+                                                                      : page.layoutName + " always uses the system bar's colors."
+                            }
+                            SettingsChoice {
+                                visible: page.supportsFinish
+                                title: "Finish"
+                                options: [
+                                    {id: "classic", label: "Classic", hint: "Your theme's color with a soft gradient."},
+                                    {id: "glass", label: "Glass", hint: "See-through, with the wallpaper behind it."},
+                                    {id: "paper", label: "Paper", hint: "One flat, solid color."},
+                                    {id: "neon", label: "Neon", hint: "Dark, with a glowing outline."}
+                                ]
+                                setting: "dockFinish"
+                                selected: page.finish
+                            }
+                            SettingsRange {
+                                id: glassSlider
+                                visible: page.glassFinish
+                                title: "Transparency"
+                                detail: "How much of the wallpaper shows through."
+                                unit: "%"
+                                setting: "glassTransparency"
+                                savedValue: page.glassTransparency
+                                fallback: 60
+                                from: 0; to: 100; stepSize: 1
+                            }
+                            SettingsToggle {
+                                visible: page.supportsFinish && page.finish === "classic"
+                                text: "Translucent background"
+                                detail: "Lets a little of the wallpaper through."
+                                checked: page.cfg.glass ?? true
+                                onClicked: page.edited("glass", checked)
+                            }
+                            SettingsToggle {
+                                visible: page.adjustableShape
+                                text: "Depth effect"
+                                detail: "Gives the dock a visible side, like a solid object."
+                                checked: page.cfg.dockDepth === true
+                                onClicked: page.edited("dockDepth", checked)
+                            }
+                            SettingsChoice {
+                                visible: !page.slim
+                                title: "Icon and widget fill"
+                                options: [
+                                    {id: "classic", label: "Classic", hint: "App icons as they are, widgets on a flat tile."},
+                                    {id: "raised", label: "Raised 3D", hint: "Icons and widgets sit on raised tiles."}
+                                ]
+                                setting: "tileFill"
+                                selected: page.cfg.tileFill || "classic"
+                            }
+                            SettingsChoice {
+                                visible: page.slim
+                                title: "Window indicator"
+                                detail: "The mark next to apps that are open."
+                                options: [{id: "line", label: "Line"}, {id: "dot", label: "Dot"}, {id: "pill", label: "Pill"}]
+                                setting: "slimIndicatorStyle"
+                                selected: page.cfg.slimIndicatorStyle || "line"
+                            }
                         }
-                        SettingsToggle {
-                            text: "Show recently closed apps"
-                            checked: page.cfg.recentApps ?? true
-                            onClicked: page.edited("recentApps", checked)
-                        }
-                        SettingsToggle {
-                            text: "Show minimized windows in the dock"
-                            checked: page.cfg.separateMinimized ?? true
-                            onClicked: page.edited("separateMinimized", checked)
-                        }
-                        SettingsDivider { Layout.topMargin: 10; Layout.bottomMargin: 10 }
-                        SettingsAction {
-                            text: "Restore all minimized windows"
-                            onClicked: page.requested("recover")
+                        SettingsGroup {
+                            title: page.adjustableShape ? "Corners and panels" : "Panels"
+                            SettingsRange {
+                                id: roundingSlider
+                                title: "Corner rounding"
+                                detail: page.adjustableShape ? "For the dock and the panels that open from it." : "For the panels that open from the dock."
+                                unit: " px"
+                                setting: "dockRounding"
+                                savedValue: page.dockRounding
+                                atDefault: !Number.isFinite(page.cfg.dockRounding)
+                                from: 0; to: 36; stepSize: 1
+                            }
+                            SettingsToggle {
+                                text: "Panels follow the dock's glass"
+                                detail: "Turn off to give panels a transparency of their own."
+                                checked: page.panelsFollowDock
+                                // One key holds both choices: a number is the panels' own transparency, starting from how they look now.
+                                onClicked: page.edited("panelGlassTransparency", checked ? null : Math.round(page.panelGlassTransparency))
+                            }
+                            SettingsRange {
+                                id: panelGlassSlider
+                                visible: !page.panelsFollowDock
+                                title: "Panel transparency"
+                                detail: page.blurAvailable ? "0% is solid and the easiest to read."
+                                                           : "Panels stay solid while background blur is off in Hyprland."
+                                unit: "%"
+                                setting: "panelGlassTransparency"
+                                savedValue: page.panelGlassTransparency
+                                // The way back is to follow the dock again.
+                                atDefault: true
+                                from: 0; to: 100; stepSize: 1
+                            }
                         }
                     }
 
                     ColumnLayout {
                         visible: page.section === 2
                         Layout.fillWidth: true
-                        spacing: 3
+                        Layout.bottomMargin: 24
+                        spacing: 18
+                        SettingsGroup {
+                            title: "Hiding"
+                            SettingsToggle {
+                                text: "Auto-hide the dock"
+                                detail: "Slides away, and returns when the pointer touches the screen edge."
+                                checked: page.cfg.auto ?? true
+                                onClicked: page.edited("auto", checked)
+                            }
+                        }
+                        SettingsGroup {
+                            title: "Apps and windows"
+                            SettingsToggle {
+                                text: "Mark open apps"
+                                detail: "A small mark by apps with open windows, and brackets around minimized ones."
+                                checked: page.cfg.indicators ?? true
+                                onClicked: page.edited("indicators", checked)
+                            }
+                            SettingsToggle {
+                                text: "Recently closed apps"
+                                detail: "Keeps up to three on the dock, so you can reopen them."
+                                checked: page.cfg.recentApps ?? true
+                                onClicked: page.edited("recentApps", checked)
+                            }
+                            SettingsToggle {
+                                text: "Minimized windows"
+                                detail: "Shows a thumbnail of each one on the dock. Click it to restore the window."
+                                checked: page.cfg.separateMinimized ?? true
+                                onClicked: page.edited("separateMinimized", checked)
+                            }
+                            SettingsRow {
+                                title: "Lost a window?"
+                                detail: "Brings back every minimized window at once."
+                                SettingsAction {
+                                    text: "Restore all"
+                                    Accessible.name: "Restore all minimized windows"
+                                    onClicked: page.requested("recover")
+                                }
+                            }
+                        }
+                        SettingsGroup {
+                            title: "Animations"
+                            SettingsToggle {
+                                visible: !page.slim
+                                text: "Magnify icons"
+                                detail: "Icons grow under the pointer."
+                                checked: page.cfg.zoom ?? true
+                                onClicked: page.edited("zoom", checked)
+                            }
+                            SettingsToggle {
+                                visible: !page.slim
+                                text: "Bounce on launch"
+                                detail: "An icon bounces when you open its app."
+                                checked: page.cfg.launchAnimation ?? true
+                                onClicked: page.edited("launchAnimation", checked)
+                            }
+                            SettingsToggle {
+                                text: "Reduce motion"
+                                detail: "Turns off slides, bounces and other transitions."
+                                checked: page.cfg.reduceMotion ?? false
+                                onClicked: page.edited("reduceMotion", checked)
+                            }
+                        }
+                    }
+
+                    SettingsGroup {
+                        visible: page.section === 3
+                        Layout.bottomMargin: 24
+                        title: page.enabledWidgets() + " of " + page.catalog.count + " on the dock"
                         Repeater {
                             model: page.catalog
                             ColumnLayout {
                                 id: settings
-                                required property int index
                                 required property string name
+                                required property string description
                                 required property string setting
                                 required property bool defaultOn
                                 required property var options
                                 readonly property bool enabledInDock: page.cfg[setting] ?? defaultOn
+                                readonly property bool adjustable: enabledInDock && optionList.count > 0
+                                property bool expanded: false
                                 Layout.fillWidth: true
-                                spacing: 1
-                                SettingsDivider { visible: settings.index > 0 }
-                                SettingsToggle {
-                                    text: settings.name
-                                    checked: settings.enabledInDock
-                                    onClicked: page.edited(settings.setting, checked)
-                                }
-                                Repeater {
-                                    model: settings.options
+                                spacing: 0
+                                Item {
+                                    Layout.fillWidth: true
+                                    implicitHeight: main.implicitHeight
+                                    SettingsRule { row: settings }
                                     SettingsToggle {
-                                        required property string label
-                                        required property string key
-                                        required property bool defaultOn
-                                        visible: settings.enabledInDock
-                                        Layout.leftMargin: 18
-                                        text: label
-                                        checked: page.cfg[key] ?? defaultOn
-                                        onClicked: page.edited(key, checked)
+                                        id: main
+                                        width: parent.width
+                                        text: settings.name
+                                        detail: settings.description
+                                        reserved: settings.adjustable ? more.width + 8 : 0
+                                        checked: settings.enabledInDock
+                                        onClicked: page.edited(settings.setting, checked)
+                                    }
+                                    IconButton {
+                                        id: more
+                                        visible: settings.adjustable
+                                        anchors.right: parent.right
+                                        anchors.rightMargin: 61
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        ink: page.ink
+                                        glyph: settings.expanded ? "chevron-down" : "chevron"
+                                        label: "Options"
+                                        Accessible.name: settings.name + " options"
+                                        onClicked: settings.expanded = !settings.expanded
+                                    }
+                                }
+                                ColumnLayout {
+                                    visible: settings.adjustable && settings.expanded
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 18
+                                    Layout.bottomMargin: 6
+                                    spacing: 0
+                                    Repeater {
+                                        id: optionList
+                                        model: settings.options
+                                        SettingsToggle {
+                                            required property string label
+                                            required property string key
+                                            required property bool defaultOn
+                                            text: label
+                                            checked: page.cfg[key] ?? defaultOn
+                                            onClicked: page.edited(key, checked)
+                                        }
                                     }
                                 }
                             }
@@ -579,60 +854,72 @@ FloatingWindow {
                     }
 
                     ColumnLayout {
-                        visible: page.section === 3
+                        visible: page.section === 4
                         Layout.fillWidth: true
-                        spacing: 6
-                        SettingsToggle {
-                            text: "Show folders as stacks"
-                            checked: page.cfg.stacks ?? true
-                            onClicked: page.edited("stacks", checked)
-                        }
-                        SettingsDivider { Layout.bottomMargin: 6 }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            SettingsLabel { heading: true; text: "Quick-access folders" }
-                            SettingsAction {
-                                text: "Add folder…"
-                                onClicked: page.requested("folder")
+                        Layout.bottomMargin: 24
+                        spacing: 18
+                        SettingsGroup {
+                            SettingsToggle {
+                                text: "Show folders on the dock"
+                                detail: "Click a folder there to see its files in a stack."
+                                checked: page.cfg.stacks ?? true
+                                onClicked: page.edited("stacks", checked)
                             }
                         }
-                        SettingsLabel {
-                            visible: !page.cfg.folders?.length
-                            text: "No quick-access folders"
-                            color: page.muted
-                        }
-                        Repeater {
-                            model: page.cfg.folders || []
-                            RowLayout {
-                                id: folder
-                                required property string modelData
-                                Layout.fillWidth: true
-                                Image {
-                                    Layout.preferredWidth: 19
-                                    Layout.preferredHeight: 19
-                                    source: Quickshell.iconPath("folder", true)
-                                }
-                                ColumnLayout {
+                        SettingsGroup {
+                            title: "Your folders"
+                            enabled: page.cfg.stacks ?? true
+                            opacity: enabled ? 1 : 0.5
+                            Repeater {
+                                model: page.cfg.folders || []
+                                Item {
+                                    id: folder
+                                    required property string modelData
                                     Layout.fillWidth: true
-                                    spacing: 2
-                                    SettingsLabel {
-                                        text: folder.modelData === "/" ? "/" : folder.modelData.split("/").filter(Boolean).pop() || folder.modelData
-                                        Layout.fillWidth: true
-                                        elide: Text.ElideRight
-                                        font.weight: Font.Medium
-                                    }
-                                    SettingsLabel {
-                                        text: folder.modelData
-                                        Layout.fillWidth: true
-                                        elide: Text.ElideMiddle
-                                        color: page.muted
-                                        font.pixelSize: 11
+                                    implicitHeight: 54
+                                    SettingsRule {}
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 14
+                                        anchors.rightMargin: 10
+                                        spacing: 11
+                                        Image {
+                                            Layout.preferredWidth: 22
+                                            Layout.preferredHeight: 22
+                                            sourceSize: Qt.size(44, 44)
+                                            source: Quickshell.iconPath("folder", true)
+                                        }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+                                            SettingsLabel {
+                                                text: folder.modelData === "/" ? "/" : folder.modelData.split("/").filter(Boolean).pop() || folder.modelData
+                                                Layout.fillWidth: true
+                                                elide: Text.ElideRight
+                                                font.weight: Font.Medium
+                                            }
+                                            SettingsNote {
+                                                text: folder.modelData
+                                                wrapMode: Text.NoWrap
+                                                elide: Text.ElideMiddle
+                                            }
+                                        }
+                                        IconButton {
+                                            ink: page.ink
+                                            glyph: "close"
+                                            tip: "Take off the dock"
+                                            Accessible.name: "Remove " + folder.modelData + " from the dock"
+                                            onClicked: page.edited("folders", page.cfg.folders.filter(path => path !== folder.modelData))
+                                        }
                                     }
                                 }
+                            }
+                            SettingsRow {
+                                title: page.cfg.folders?.length ? "Add another" : "No folders yet"
+                                detail: page.cfg.folders?.length ? "It also stays where it is on your disk." : "Add one to open its files from the dock."
                                 SettingsAction {
-                                    text: "Remove"
-                                    Accessible.name: "Remove " + folder.modelData
-                                    onClicked: page.edited("folders", page.cfg.folders.filter(path => path !== folder.modelData))
+                                    text: "Add folder…"
+                                    onClicked: page.requested("folder")
                                 }
                             }
                         }

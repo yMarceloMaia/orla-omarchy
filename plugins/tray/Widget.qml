@@ -9,6 +9,7 @@ FileTray {
     ink: host.ink
     vertical: host.vertical
     leftEdge: host.leftEdge
+    topEdge: host.topEdge === true
     surface: host.background
     panelRadius: host.panelRadius ?? 15
     accent: host.accent

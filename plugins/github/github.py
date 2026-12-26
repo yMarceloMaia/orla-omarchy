@@ -89,7 +89,7 @@ def github_activity(org, include_inbox=True):
     now = datetime.now(timezone.utc)
     year = str(now.year)
     cmd = ["gh", "api", "--hostname", "github.com", "graphql", "-f",
-           "query=" + activity_query(now, bool(org)), "-f", "from=" + year + "-01-01T00:00:00Z", "-f", "to=" + now.isoformat()]
+           "from=" + year + "-01-01T00:00:00Z", "-f", "to=" + now.isoformat()]
     search = "is:pr is:open"
     if org:
         if not isinstance(org, str) or not re.fullmatch(r"[a-zA-Z0-9-]+", org):
@@ -103,15 +103,21 @@ def github_activity(org, include_inbox=True):
                 "-f", "reviewsQuery=" + search + " review-requested:@me",
                 "-f", "authoredQuery=" + search + " author:@me"])
 
-    def fetch(*variables):
-        result = subprocess.run(cmd + list(variables), capture_output=True, text=True, timeout=30, check=True)
+    base_query = (ROOT / "github.graphql").read_text()
+
+    def fetch(query, *variables):
+        result = subprocess.run(cmd + ["-f", "query=" + query, *variables], capture_output=True, text=True, timeout=30, check=True)
         return json.loads(result.stdout)["data"]
 
-    data = fetch("-F", "overview=true")
+    try:
+        data = fetch(activity_query(now, bool(org)), "-F", "overview=true")
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        # Retry without the extra monthly contribution queries.
+        data = fetch(base_query, "-F", "overview=true")
     authored = data["authored"]
     page = authored
     while page["pageInfo"]["hasNextPage"]:
-        page = fetch("-F", "overview=false", "-f", "cursor=" + page["pageInfo"]["endCursor"])["authored"]
+        page = fetch(base_query, "-F", "overview=false", "-f", "cursor=" + page["pageInfo"]["endCursor"])["authored"]
         authored["nodes"].extend(page["nodes"])
     cal = data["viewer"]["contributionsCollection"]["contributionCalendar"]
     levels = ["NONE", "FIRST_QUARTILE", "SECOND_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE"]
@@ -137,6 +143,8 @@ def github_activity(org, include_inbox=True):
     stats = payload["stats"]
     stats["types"] = breakdown(viewer["contributionsCollection"], viewer.get("excluded") or {}, total)
     for month, detail in enumerate(stats["monthly"], 1):
+        if f"m{month}" not in viewer:
+            continue
         detail["types"] = breakdown(viewer.get(f"m{month}") or {}, viewer.get(f"x{month}") or {},
                                     stats["months"][month - 1])
     payload["updated"] = now.isoformat()
@@ -175,7 +183,7 @@ def github_activity(org, include_inbox=True):
                              head=pr["headRefName"], base=pr["baseRefName"], conflict=pr.get("mergeable") == "CONFLICTING",
                              unresolved=len(unresolved), threads=links, moreThreads=threads.get("pageInfo", {}).get("hasNextPage", False),
                              headRepo=(pr.get("headRepository") or {}).get("nameWithOwner"),
-                             draft=pr["isDraft"], decision=pr["reviewDecision"], updated=pr["updatedAt"],
+                             created=pr.get("createdAt"), draft=pr["isDraft"], decision=pr["reviewDecision"], updated=pr["updatedAt"],
                              additions=pr["additions"], deletions=pr["deletions"], files=pr["changedFiles"],
                              number=pr["number"], checks=rollup["state"] if rollup else "NONE"))
         payload[group] = dict(count=data[group]["issueCount"], rows=rows)

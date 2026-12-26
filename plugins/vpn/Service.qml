@@ -205,7 +205,28 @@ Item {
         running: true
         repeat: true
         interval: service.flowBusy || (service.panels && ["connecting", "auth_required"].includes(service.flowRow?.state))
-            ? 1400 : service.busy ? 2000 : service.panels ? 4000 : 15000
+            ? 1400 : service.busy ? 2000 : service.panels ? 4000 : 60000
         onTriggered: service.refresh()
+    }
+    // With the panel closed, a tunnel coming or going is what matters, and the kernel's list of routes shows it for
+    // the price of reading a small file: OpenVPN itself is only asked when that changes.
+    FileView {
+        id: routes
+        path: "/proc/net/route"
+        printErrors: false
+        property string tunnels: ""
+        onLoaded: {
+            const found = [...new Set(text().split("\n").map(line => line.split("\t")[0]).filter(name => /^(tun|tap|ovpn)/.test(name)))].sort().join();
+            if (found !== tunnels) {
+                tunnels = found;
+                service.refresh();
+            }
+        }
+    }
+    Timer {
+        running: !service.panels
+        repeat: true
+        interval: 5000
+        onTriggered: routes.reload()
     }
 }

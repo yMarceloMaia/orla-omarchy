@@ -33,13 +33,10 @@ Item {
     }
     ListModel { id: plugins; dynamicRoles: true }
     property string catalogSignature: ""
-    property var pendingWidgetOrder: null
     property var services: ({})
     function syncPlugins(catalog) {
         const saved = Array.isArray(cfg.widgetOrder) ? cfg.widgetOrder : [];
-        if (pendingWidgetOrder && JSON.stringify(saved) === JSON.stringify(pendingWidgetOrder))
-            pendingWidgetOrder = null;
-        const order = [...new Set(pendingWidgetOrder || saved)];
+        const order = [...new Set(saved)];
         const ordered = [
             ...order.map(id => catalog.find(plugin => plugin.pluginId === id)).filter(Boolean),
             ...catalog.filter(plugin => !order.includes(plugin.pluginId))
@@ -60,7 +57,7 @@ Item {
         if (plugins.count > ordered.length) plugins.remove(ordered.length, plugins.count - ordered.length);
     }
     function saveWidgetOrder(visibleIds, from, to) {
-        if (from === to || widgetOrderWriter.running)
+        if (from === to)
             return;
         const reordered = visibleIds.slice();
         reordered.splice(to, 0, reordered.splice(from, 1)[0]);
@@ -71,19 +68,8 @@ Item {
             const id = plugins.get(i).pluginId;
             order.push(visibleIds.includes(id) ? reordered[next++] : id);
         }
-        pendingWidgetOrder = order;
+        set("widgetOrder", order);
         syncPlugins(state.plugins || []);
-        widgetOrderWriter.command = [helper, "set", "widgetOrder", JSON.stringify(order)];
-        widgetOrderWriter.running = true;
-    }
-    Process {
-        id: widgetOrderWriter
-        onExited: code => {
-            if (code !== 0) {
-                root.pendingWidgetOrder = null;
-                root.syncPlugins(root.state.plugins || []);
-            }
-        }
     }
     function pluginEnabled(setting, fallback) { return cfg[setting] ?? fallback; }
     Instantiator {
@@ -122,8 +108,11 @@ Item {
     readonly property bool slim: dockLayout === "slim"
     readonly property bool omarchyLayout: slim || dockLayout === "omarchy"
     readonly property bool notch: dockLayout === "notch"
+    // Capsules side by side: one for the apps, one for the widgets and one for the dock's own buttons.
+    readonly property bool segments: dockLayout === "segments"
+    readonly property bool flatTiles: segments && cfg.tileFill !== "raised"
     readonly property bool supportsFinish: !islands && !omarchyLayout
-    readonly property bool fillEdge: omarchyLayout || notch || (cfg.fillEdge === true && !islands)
+    readonly property bool fillEdge: omarchyLayout || notch || (cfg.fillEdge === true && !islands && !segments)
     readonly property bool shelfLayout: dockLayout === "shelf"
     readonly property bool dockDepth: supportsFinish && !notch && cfg.dockDepth === true
     readonly property int dockExtraThickness: Number.isFinite(cfg.dockExtraThickness)
@@ -151,17 +140,41 @@ Item {
     readonly property real glassOpacity: 1 - previewGlassTransparency / 100
     // Hyprland skips blur behind nearly invisible pixels, so the glass fill keeps a faint floor even at 100%.
     readonly property real glassFill: Math.max(0.05, glassOpacity)
-    // Panels and menus follow Orla's glass, and only where Hyprland blurs (Omarchy's Windows glass turns blur on).
-    readonly property bool panelGlass: (glassFinish || !!cfg.glass) && !!state.visuals?.blur
+    // Panels and menus follow the dock's glass unless they have a transparency of their own, and turn to glass
+    // only where Hyprland blurs (Omarchy's Windows glass turns blur on). They hold text, so by default they stay
+    // a little more solid than the dock.
+    readonly property bool panelsFollowDock: !Number.isFinite(cfg.panelGlassTransparency)
+    readonly property real followedPanelTransparency: !glassFinish && !cfg.glass ? 0 : 100 * (1 - Math.min(0.94, Math.max(0.55, glassOpacity + 0.22)))
+    readonly property real panelGlassTransparency: panelsFollowDock ? followedPanelTransparency : Math.max(0, Math.min(100, cfg.panelGlassTransparency))
+    readonly property real previewPanelTransparency: !panelsFollowDock && settingsLoader.item?.visible ? settingsLoader.item.panelGlassPreviewTransparency : panelGlassTransparency
+    readonly property bool panelGlass: previewPanelTransparency > 0 && !!state.visuals?.blur
+    readonly property real panelGlassFill: Math.max(0.05, 1 - previewPanelTransparency / 100)
     readonly property color glassTop: Qt.tint(background, Qt.alpha(ink, 0.09))
     readonly property color glassBottom: background
     readonly property color glassFace: Qt.darker(background, 1.22)
     readonly property color glassOutline: Qt.alpha(light ? ink : "white", light ? 0.26 : 0.25)
+    // The watcher takes the dock's requests too: it is Python already running, where a new one would add its start-up
+    // time to every click.
     function cmd(...args) {
-        Quickshell.execDetached([helper, ...args]);
+        if (watcher.running)
+            watcher.write(JSON.stringify(args) + "\n");
+        else
+            Quickshell.execDetached([helper, ...args]);
     }
+    // A setting takes effect at once and is saved behind it. Until the file agrees, snapshots taken earlier do not
+    // undo it. Without a watcher it waits here for the next one.
+    property var pendingSettings: ({})
     function set(key, v) {
-        cmd("set", key, JSON.stringify(v));
+        pendingSettings[key] = v;
+        state.cfg = Object.assign({}, state.cfg, {[key]: v});
+        if (watcher.running)
+            cmd("set", key, JSON.stringify(v));
+    }
+    function withPending(saved) {
+        for (const key of Object.keys(pendingSettings))
+            if (JSON.stringify(saved[key]) === JSON.stringify(pendingSettings[key]))
+                delete pendingSettings[key];
+        return Object.assign({}, saved, pendingSettings);
     }
     readonly property var appsById: {
         const index = new Map();
@@ -190,14 +203,23 @@ Item {
     }
     Process {
         id: watcher
-        command: [root.helper, "watch", "--delta"]
+        command: [root.helper, "watch", "--delta", "--commands"]
+        stdinEnabled: true
         running: true
+        onStarted: {
+            for (const key of Object.keys(root.pendingSettings))
+                root.cmd("set", key, JSON.stringify(root.pendingSettings[key]));
+        }
         stdout: SplitParser {
             onRead: data => {
                 const previous = root.state.clients;
                 const next = JSON.parse(data);
+                if (next.rejected) {
+                    delete root.pendingSettings[next.rejected];
+                    delete next.rejected;
+                }
                 for (const field of Object.keys(next))
-                    root.state[field] = next[field];
+                    root.state[field] = field === "cfg" ? root.withPending(next.cfg) : next[field];
                 if (next.plugins || next.cfg)
                     root.syncPlugins(root.state.plugins);
                 if (!next.clients) return;
@@ -234,7 +256,7 @@ Item {
                 id: transition
                 screen: panel.screen
                 accent: root.focusAccent
-                verticalDock: root.cfg.position !== "bottom"
+                verticalDock: panel.vertical
                 armed: root.motion && !panel.fullscreen
                 onRestoreReady: address => root.cmd("focus", address)
             }
@@ -283,12 +305,12 @@ Item {
                 if (!mon || panel.fullscreen || client.monitor !== mon.id ||
                     client.workspace.id !== mon.activeWorkspace.id || !client.size || !client.at) return;
                 const key = root.key(client);
-                const tile = tiles.children.find(item => item.modelData === key && item.app !== undefined);
+                const tile = appTiles.children.find(item => item.modelData === key && item.app !== undefined);
                 if (!tile || client.size[0] <= 0 || client.size[1] <= 0) return;
                 const center = tile.mapToItem(panel.contentItem, tile.width / 2, tile.height / 2);
                 const cx = panel.vertical ? (root.cfg.position === "left" ? panel.extent / 2 : panel.screen.width - panel.extent / 2)
                                           : (panel.screen.width - panel.width) / 2 + center.x;
-                const cy = panel.vertical ? (panel.screen.height - panel.height) / 2 + center.y : panel.screen.height - panel.extent / 2;
+                const cy = panel.vertical ? (panel.screen.height - panel.height) / 2 + center.y : panel.top ? panel.inset + panel.extent / 2 : panel.screen.height - panel.extent / 2;
                 const edge = panel.iconSize;
                 if (useGrassfield && root.cfg.grassfieldTransitions) {
                     root.cmd("grassfield-window", restored ? "focus" : "minimize", client.address,
@@ -302,7 +324,13 @@ Item {
                 return true;
             }
             property var wins: root.state.clients.filter(c => monitor && c.origin === monitor.activeWorkspace.id).sort((a, b) => a.address.localeCompare(b.address))
-            property bool vertical: root.cfg.position !== "bottom"
+            readonly property bool vertical: root.cfg.position === "left" || root.cfg.position === "right"
+            readonly property bool top: root.cfg.position === "top"
+            // What already sits between the dock and the top of the screen, such as Omarchy's bar: the compositor puts
+            // the dock below it. The space reserved there includes the dock's own, unless it hides.
+            readonly property int inset: top ? Math.max(0, (monitor?.reserved?.[1] ?? 0) - exclusiveZone) : 0
+            // From the edge of the screen to where panels and menus open.
+            readonly property int reach: inset + extent
             readonly property int displayedWorkspace: monitor?.specialWorkspace?.id || monitor?.activeWorkspace?.id || 0
             readonly property bool fullscreen: !!monitor && root.state.clients.some(c => c.mapped && !c.hidden && c.workspace.id === displayedWorkspace && (c.fullscreen & 2) !== 0)
             visible: !fullscreen
@@ -313,7 +341,7 @@ Item {
                 menu.close();
                 overflowMenu.close();
             }
-            property bool shown: !fullscreen && (dragging !== "" || !!widgetDrag || !root.cfg.auto || hover.hovered || (tipTarget?.windows?.length > 1 && !tipDelay.running) || fileDragGrace.running || fileHoverCount > 0 || menu.opened || overflowMenu.opened || tiles.children.some(child => child.keepOpen === true) || stack.opened || resizeSize > 0 || linger.running)
+            property bool shown: !fullscreen && (dragging !== "" || !!widgetDrag || !root.cfg.auto || hover.hovered || (tipTarget?.windows?.length > 1 && !tipDelay.running) || fileDragGrace.running || fileHoverCount > 0 || menu.opened || overflowMenu.opened || widgetTiles.children.some(child => child.keepOpen === true) || stack.opened || resizeSize > 0 || linger.running)
             property int fileHoverCount: 0
             property int resizeSize: 0
             readonly property int barExtent: Math.max(22, vertical ? Commons.Style.bar.sizeVertical : Commons.Style.bar.sizeHorizontal)
@@ -343,7 +371,7 @@ Item {
             property int widgetDropIndex: -1
             property real widgetDragOffset: 0
             function beginWidgetDrag(source) {
-                if (dragging || widgetDrag || widgetOrderWriter.running)
+                if (dragging || widgetDrag)
                     return;
                 const widgets = [];
                 for (let i = 0; i < dockWidgets.count; ++i) {
@@ -380,7 +408,7 @@ Item {
                     return 0;
                 if (index === from)
                     return widgetDragOffset;
-                const step = widgetDrag.widgets[from].size + tiles.spacing;
+                const step = widgetDrag.widgets[from].size + widgetTiles.spacing;
                 return index > from && index <= widgetDropIndex ? -step : index < from && index >= widgetDropIndex ? step : 0;
             }
             function endWidgetDrag(source, point) {
@@ -424,7 +452,13 @@ Item {
                 if (widgetBudget.count !== count || widgetBudget.extra !== extra)
                     widgetBudget = {count, extra};
             }
-            readonly property var fit: DockFit.fit((vertical ? screen.height : screen.width) - lengthPadding,
+            // Segments: how far a capsule reaches past its tiles, and what each break between capsules adds to the spacing.
+            readonly property int segmentPad: 8
+            readonly property int segmentBreak: root.segments ? 2 * segmentPad + 3 : 0
+            // Room for the hairline between two widgets, which have no background of their own here.
+            readonly property int widgetBreak: root.flatTiles ? 8 : 0
+            readonly property int segmentLength: root.segments ? 2 * segmentBreak + widgetBudget.count * widgetBreak + 14 : 0
+            readonly property var fit: DockFit.fit((vertical ? screen.height : screen.width) - lengthPadding - segmentLength,
                 preferredIconSize, root.slim ? Math.min(16, preferredIconSize) : 30,
                 root.slim ? Math.max(3, Commons.Style.bar.iconSlot - preferredIconSize) : root.islands ? 8 : 5,
                 widgetBudget.count, vertical || root.slim ? 0 : widgetBudget.extra,
@@ -555,12 +589,12 @@ Item {
                 readonly property point center: panel.tipTarget ? panel.tipTarget.mapToItem(panel.contentItem, panel.tipTarget.width / 2, panel.tipTarget.height / 2) : Qt.point(0, 0)
                 anchors.left: !panel.vertical || root.cfg.position === "left"
                 anchors.right: panel.vertical && root.cfg.position === "right"
-                anchors.bottom: !panel.vertical
-                anchors.top: panel.vertical
-                margins.bottom: panel.vertical ? 0 : panel.extent - 4
+                anchors.bottom: !panel.vertical && !panel.top
+                anchors.top: panel.vertical || panel.top
+                margins.bottom: panel.vertical || panel.top ? 0 : panel.reach - 4
                 margins.left: panel.vertical ? panel.extent - 4 : Math.max(0, Math.min(screen.width - width, (screen.width - panel.width) / 2 + center.x - width / 2))
                 margins.right: panel.vertical ? panel.extent - 4 : 0
-                margins.top: panel.vertical ? Math.max(0, Math.min(screen.height - height, (screen.height - panel.height) / 2 + center.y - height / 2)) : 0
+                margins.top: panel.vertical ? Math.max(0, Math.min(screen.height - height, (screen.height - panel.height) / 2 + center.y - height / 2)) : panel.top ? panel.reach - 4 : 0
                 Rectangle {
                     id: hintBody
                     HoverHandler {
@@ -720,8 +754,8 @@ Item {
                     }
                 }
             }
-            anchors.bottom: !vertical || root.fillEdge
-            anchors.top: vertical && root.fillEdge
+            anchors.bottom: vertical ? root.fillEdge : !top
+            anchors.top: vertical ? root.fillEdge : top
             anchors.left: vertical ? root.cfg.position === "left" : root.fillEdge
             anchors.right: vertical ? root.cfg.position === "right" : root.fillEdge
             readonly property int extent: root.slim ? barExtent : panel.iconSize + (root.omarchyLayout ? 16 : 22) + root.dockExtraThickness
@@ -780,75 +814,88 @@ Item {
                 anchors.bottomMargin: anchors.topMargin
                 readonly property color barStart: root.glassFinish ? Qt.alpha(root.glassTop, root.glassFill) : Qt.alpha(Qt.tint(root.background, Qt.alpha(root.ink, 0.09)), root.cfg.glass ? 0.84 : 1)
                 readonly property color barEnd: root.glassFinish ? Qt.alpha(root.glassBottom, root.glassFill) : Qt.alpha(root.background, root.cfg.glass ? 0.78 : 1)
-                readonly property color neonStart: Qt.tint(root.dockBase, Qt.alpha(root.dockAccent, panel.vertical && root.cfg.position === "left" ? 0.16 : 0.08))
-                readonly property color neonEnd: Qt.tint(root.dockBase, Qt.alpha(root.dockAccent, panel.vertical && root.cfg.position === "left" ? 0.08 : 0.16))
-                readonly property real radius: Math.min(root.previewDockRounding, width / 2, height / 2)
+                readonly property color neonStart: Qt.tint(root.dockBase, Qt.alpha(root.dockAccent, panel.top || root.cfg.position === "left" ? 0.16 : 0.08))
+                readonly property color neonEnd: Qt.tint(root.dockBase, Qt.alpha(root.dockAccent, panel.top || root.cfg.position === "left" ? 0.08 : 0.16))
+                readonly property real segmentReach: ((panel.vertical ? width : height) - panel.iconSize) / 2
                 visible: panel.reveal > 0
                 opacity: panel.reveal
                 transform: Translate {
                     x: panel.vertical ? (root.cfg.position === "left" ? -1 : 1) * panel.extent * (1 - panel.reveal) : 0
-                    y: panel.vertical ? 0 : panel.extent * (1 - panel.reveal)
+                    y: panel.vertical ? 0 : (panel.top ? -1 : 1) * panel.extent * (1 - panel.reveal)
                 }
                 Rectangle {
                     anchors.fill: parent
                     visible: root.omarchyLayout
                     color: Commons.Color.bar.background
                 }
-                Repeater {
-                    model: root.neon && root.dockLayout === "bar" ? [0.07, 0.12, 0.23] : []
-                    delegate: Rectangle {
-                        required property int index
-                        required property real modelData
-                        anchors.fill: shelf
-                        anchors.margins: index * 2 - 2
-                        radius: shelf.radius > 0 ? Math.max(0, shelf.radius - anchors.margins) : 0
-                        color: "transparent"
-                        border.width: 2
-                        border.color: Qt.alpha(root.dockAccent, modelData)
+                // The dock's surface in its finish: one for the whole bar, or one behind each segment.
+                Component {
+                    id: barSurface
+                    Item {
+                        id: bar
+                        readonly property real radius: Math.min(root.previewDockRounding, width / 2, height / 2)
+                        Repeater {
+                            model: root.neon ? [0.07, 0.12, 0.23] : []
+                            delegate: Rectangle {
+                                required property int index
+                                required property real modelData
+                                anchors.fill: bar
+                                anchors.margins: index * 2 - 2
+                                radius: bar.radius > 0 ? Math.max(0, bar.radius - anchors.margins) : 0
+                                color: "transparent"
+                                border.width: 2
+                                border.color: Qt.alpha(root.dockAccent, modelData)
+                            }
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: root.neon ? 3 : 0
+                            radius: bar.radius > 0 ? Math.max(0, bar.radius - anchors.margins) : 0
+                            color: root.dockBase
+                            gradient: root.paper ? null : root.neon ? neonGradient : shelfGradient
+                            border.color: root.neon ? Qt.tint(root.dockAccent, Qt.alpha("white", 0.36)) :
+                                root.dockDepth ? Qt.alpha(root.ink, 0.16) :
+                                root.paper ? Qt.alpha(root.ink, 0.20) : root.glassFinish ? root.glassOutline : root.outline
+                            Gradient {
+                                id: neonGradient
+                                orientation: panel.vertical ? Gradient.Horizontal : Gradient.Vertical
+                                GradientStop { position: 0; color: shelf.neonStart }
+                                GradientStop { position: 0.5; color: root.dockBase }
+                                GradientStop { position: 1; color: shelf.neonEnd }
+                            }
+                            Gradient {
+                                id: shelfGradient
+                                orientation: root.glassFinish && panel.vertical ? Gradient.Horizontal : Gradient.Vertical
+                                GradientStop {
+                                    position: 0; color: shelf.barStart
+                                }
+                                GradientStop {
+                                    position: 1; color: shelf.barEnd
+                                }
+                            }
+                            Rectangle {
+                                visible: !root.paper && !root.neon && !root.dockDepth
+                                anchors.fill: parent
+                                anchors.margins: 1
+                                radius: Math.max(0, parent.radius - 1)
+                                color: "transparent"
+                                border.color: root.glassFinish ? "#30ffffff" : "#25ffffff"
+                            }
+                            DockSide {
+                                visible: root.dockDepth
+                                vertical: panel.vertical
+                                leftEdge: root.cfg.position === "left"
+                                topEdge: panel.top
+                                radius: parent.radius
+                                color: Qt.darker(root.dockBase, 1.45)
+                            }
+                        }
                     }
                 }
-                Rectangle {
-                    visible: root.dockLayout === "bar"
+                Loader {
                     anchors.fill: parent
-                    anchors.margins: root.neon ? 3 : 0
-                    radius: shelf.radius > 0 ? Math.max(0, shelf.radius - anchors.margins) : 0
-                    color: root.dockBase
-                    gradient: root.paper ? null : root.neon ? neonGradient : shelfGradient
-                    border.color: root.neon ? Qt.tint(root.dockAccent, Qt.alpha("white", 0.36)) :
-                        root.dockDepth ? Qt.alpha(root.ink, 0.16) :
-                        root.paper ? Qt.alpha(root.ink, 0.20) : root.glassFinish ? root.glassOutline : root.outline
-                    Gradient {
-                        id: neonGradient
-                        orientation: panel.vertical ? Gradient.Horizontal : Gradient.Vertical
-                        GradientStop { position: 0; color: shelf.neonStart }
-                        GradientStop { position: 0.5; color: root.dockBase }
-                        GradientStop { position: 1; color: shelf.neonEnd }
-                    }
-                    Gradient {
-                        id: shelfGradient
-                        orientation: root.glassFinish && panel.vertical ? Gradient.Horizontal : Gradient.Vertical
-                        GradientStop {
-                            position: 0; color: shelf.barStart
-                        }
-                        GradientStop {
-                            position: 1; color: shelf.barEnd
-                        }
-                    }
-                    Rectangle {
-                        visible: !root.paper && !root.neon && !root.dockDepth
-                        anchors.fill: parent
-                        anchors.margins: 1
-                        radius: Math.max(0, parent.radius - 1)
-                        color: "transparent"
-                        border.color: root.glassFinish ? "#30ffffff" : "#25ffffff"
-                    }
-                    DockSide {
-                        visible: root.dockDepth
-                        vertical: panel.vertical
-                        leftEdge: root.cfg.position === "left"
-                        radius: parent.radius
-                        color: Qt.darker(root.dockBase, 1.45)
-                    }
+                    active: root.dockLayout === "bar"
+                    sourceComponent: barSurface
                 }
                 Loader {
                     active: root.shelfLayout
@@ -856,6 +903,7 @@ Item {
                     sourceComponent: DockShelf {
                         vertical: panel.vertical
                         leftEdge: root.cfg.position === "left"
+                        topEdge: panel.top
                         depth: 21 + root.dockExtraThickness
                         raisedEdge: root.dockDepth
                         rounding: root.previewDockRounding
@@ -878,547 +926,651 @@ Item {
                             : [shelf.barStart, shelf.barEnd]
                         vertical: panel.vertical
                         leftEdge: root.cfg.position === "left"
+                        topEdge: panel.top
                         contentLength: (vertical ? tiles.implicitHeight : tiles.implicitWidth) + 12
                     }
                 }
                 Grid {
                     id: tiles
                     anchors.centerIn: parent
-                    anchors.verticalCenterOffset: root.shelfLayout && !panel.vertical ? -3 : 0
+                    anchors.verticalCenterOffset: root.shelfLayout && !panel.vertical ? (panel.top ? 3 : -3) : 0
                     anchors.horizontalCenterOffset: root.shelfLayout && panel.vertical ? (root.cfg.position === "left" ? 3 : -3) : 0
-                    columns: panel.vertical ? 1 : children.length
-                    spacing: panel.fit.spacing
-                    ToolButton {
-                        id: appsButton
-                        HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
-                        width: panel.iconSize
-                        height: width
-                        padding: 0
-                        hoverEnabled: true
-                        Accessible.name: "Applications"
-                        onHoveredChanged: panel.tip(this, hovered)
-                        onClicked: {
-                            panel.tipTarget = null;
-                            Quickshell.execDetached(["omarchy", "menu", "summon", "apps"]);
+                    columns: panel.vertical ? 1 : children.length + 1
+                    spacing: panel.fit.spacing + panel.segmentBreak
+                    Item {
+                        id: appGroup
+                        width: appTiles.implicitWidth
+                        height: appTiles.implicitHeight
+                        Loader {
+                            // Behind the tiles, as tall as the dock.
+                            z: -1
+                            anchors.fill: parent
+                            anchors.leftMargin: panel.vertical ? -shelf.segmentReach : -panel.segmentPad
+                            anchors.rightMargin: anchors.leftMargin
+                            anchors.topMargin: panel.vertical ? -panel.segmentPad : -shelf.segmentReach
+                            anchors.bottomMargin: anchors.topMargin
+                            active: root.segments
+                            sourceComponent: barSurface
                         }
-                        background: Rectangle {
-                            radius: root.omarchyLayout ? 0 : Math.round(appsButton.width * 0.23)
-                            color: Qt.alpha(root.dockInk, appsButton.down ? 0.18 : appsButton.hovered ? 0.12 : root.omarchyLayout ? 0 : 0.06)
-                            border.color: appsButton.visualFocus ? root.dockAccent : root.omarchyLayout ? "transparent" : Qt.alpha(root.dockInk, 0.14)
-                        }
-                        contentItem: Item {
-                            TileRelief {
-                                anchors.fill: parent
-                                visible: !root.slim && root.cfg.tileFill === "raised"
-                                surface: root.background
-                                ink: root.ink
+                        Grid {
+                            id: appTiles
+                            // One line, sized to its items: spare columns would add a trailing gap.
+                            rows: panel.vertical ? -1 : 1
+                            columns: panel.vertical ? 1 : -1
+                            spacing: panel.fit.spacing
+                            ToolButton {
+                                id: appsButton
+                                HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
+                                width: panel.iconSize
+                                height: width
+                                padding: 0
+                                hoverEnabled: true
+                                Accessible.name: "Applications"
+                                onHoveredChanged: panel.tip(this, hovered)
+                                onClicked: {
+                                    panel.tipTarget = null;
+                                    Quickshell.execDetached(["omarchy", "menu", "summon", "apps"]);
+                                }
+                                background: Rectangle {
+                                    radius: root.omarchyLayout ? 0 : Math.round(appsButton.width * 0.23)
+                                    color: Qt.alpha(root.dockInk, appsButton.down ? 0.18 : appsButton.hovered ? 0.12 : root.omarchyLayout || root.flatTiles ? 0 : 0.06)
+                                    border.color: appsButton.visualFocus ? root.dockAccent : root.omarchyLayout || root.flatTiles ? "transparent" : Qt.alpha(root.dockInk, 0.14)
+                                }
+                                contentItem: Item {
+                                    TileRelief {
+                                        anchors.fill: parent
+                                        visible: !root.slim && root.cfg.tileFill === "raised"
+                                        surface: root.background
+                                        ink: root.ink
+                                    }
+                                    OmarchyLauncher { visible: root.omarchyLayout }
+                                    Grid {
+                                        visible: !root.omarchyLayout
+                                        anchors.centerIn: parent
+                                        columns: 3
+                                        spacing: Math.max(2, Math.round(appsButton.width * 0.065))
+                                        Repeater {
+                                            model: 9
+                                            Rectangle {
+                                                width: Math.max(3, Math.round(appsButton.width * 0.11))
+                                                height: width
+                                                radius: width / 3
+                                                color: root.dockInk
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            OmarchyLauncher { visible: root.omarchyLayout }
-                            Grid {
-                                visible: !root.omarchyLayout
-                                anchors.centerIn: parent
-                                columns: 3
-                                spacing: Math.max(2, Math.round(appsButton.width * 0.065))
-                                Repeater {
-                                    model: 9
+                            Item {
+                                visible: root.segments
+                                width: panel.vertical ? panel.iconSize : 9
+                                height: panel.vertical ? 9 : panel.iconSize
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: panel.vertical ? parent.width * 0.5 : 1
+                                    height: panel.vertical ? 1 : parent.height * 0.5
+                                    color: Qt.alpha(root.dockInk, 0.28)
+                                }
+                            }
+                            Repeater {
+                                property string keyList: JSON.stringify(panel.displayedItems.apps)
+                                model: JSON.parse(keyList)
+                                ToolButton {
+                                    id: tile
+                                    required property string modelData
+                                    required property int index
+                                    readonly property int sourceIndex: panel.dragging ? panel.displayedItems.apps.indexOf(panel.dragging) : -1
+                                    readonly property real shift: !panel.dragging ? 0 : panel.dragging === modelData ? panel.dragOffset : index > sourceIndex && index <= panel.dropIndex ? -(width + appTiles.spacing) : index < sourceIndex && index >= panel.dropIndex ? width + appTiles.spacing : 0
+                                    property var app: root.appFor(tile.modelData)
+                                    property var windows: panel.windowsByApp.get(modelData) || []
+                                    readonly property int minimizedCount: windows.filter(w => w.parked).length
+                                    width: panel.iconSize
+                                    height: width
+                                    readonly property bool hasFocusedWindow: windows.some(w => !w.parked && w.address === root.state.active)
+                                    background: Rectangle {
+                                        radius: Math.round(tile.width * 0.25)
+                                        color: Qt.alpha(root.focusAccent, root.light ? 0.20 : 0.32)
+                                        border.color: Qt.alpha(root.light ? Qt.darker(root.focusAccent, 1.25) : Qt.lighter(root.focusAccent, 1.4), 0.9)
+                                        border.width: 1
+                                        opacity: tile.hasFocusedWindow && !root.omarchyLayout ? 1 : 0
+                                        Behavior on opacity {
+                                            enabled: root.motion
+                                            NumberAnimation { duration: 110 }
+                                        }
+                                        transform: Translate {
+                                            x: panel.vertical ? 0 : tile.shift
+                                            y: panel.vertical ? tile.shift : 0
+                                        }
+                                    }
+                                    hoverEnabled: true
+                                    z: panel.dragging === modelData ? 2 : hovered ? 1 : 0
+                                    padding: 0
+                                    contentItem: DockGlyph {
+                                        raised: !root.slim && root.cfg.tileFill === "raised"
+                                        surface: root.background
+                                        ink: root.ink
+                                        transform: Translate {
+                                            x: panel.vertical ? 0 : tile.shift
+                                            y: panel.vertical ? tile.shift : 0
+                                        }
+                                        button: tile
+                                        source: Quickshell.iconPath(tile.app?.icon || tile.modelData, true)
+                                        edge: root.cfg.position
+                                        zoomEnabled: !root.slim && root.cfg.zoom
+                                        motion: root.motion
+                                    }
                                     Rectangle {
-                                        width: Math.max(3, Math.round(appsButton.width * 0.11))
-                                        height: width
-                                        radius: width / 3
+                                        visible: tile.windows.length > 1
+                                        z: 5
+                                        anchors.top: parent.top
+                                        anchors.right: parent.right
+                                        anchors.topMargin: -2
+                                        anchors.rightMargin: -1
+                                        transform: Translate {
+                                            x: panel.vertical ? 0 : tile.shift
+                                            y: panel.vertical ? tile.shift : 0
+                                        }
+                                        height: 18
+                                        width: Math.max(height, countLabel.implicitWidth + 8)
+                                        radius: height / 2
+                                        color: "#364760"
+                                        border.color: "#b6c5da"
+                                        Text {
+                                            id: countLabel
+                                            anchors.centerIn: parent
+                                            color: "white"
+                                            font.pixelSize: 11
+                                            font.weight: Font.DemiBold
+                                            text: tile.windows.length
+                                        }
+                                    }
+                                    FileDrop {
+                                        anchors.fill: parent; z: 4
+                                        helper: root.helper; light: root.light; appId: tile.app?.id || ""
+                                        onContainsDragChanged: { panel.fileHoverCount += containsDrag ? 1 : -1; fileDragGrace.restart() }
+                                        onLaunchRequested: if (root.launchMotion) tile.contentItem.bounce()
+                                        onCompatibleChanged: if (compatible) panel.tipTarget = null
+                                    }
+                                    property var preview: hovered && windows.length === 1 && windows[0].parked ? Hyprland.toplevels.values.find(t => String(t.address).replace(/^0x/, "") === windows[0].address.slice(2))?.wayland : null
+                                    Loader {
+                                        anchors.fill: parent
+                                        anchors.margins: 5
+                                        active: !!tile.preview
+                                        sourceComponent: ScreencopyView {
+                                            captureSource: tile.preview || null
+                                            live: false
+                                            paintCursor: false
+                                        }
+                                    }
+                                    Accessible.name: (app?.name || modelData) + (minimizedCount > 0
+                                        ? (minimizedCount === 1 ? " · 1 minimized window" : " · " + minimizedCount + " minimized windows") : "")
+                                    onHoveredChanged: panel.tip(tile, hovered)
+                                    TapHandler {
+                                        acceptedButtons: Qt.MiddleButton
+                                        onTapped: { if (root.launchMotion && tile.app) tile.contentItem.bounce(); root.newWindow(tile.app) }
+                                    }
+                                    function activateApp() {
+                                        if (!windows.length) {
+                                            if (app && root.launchMotion)
+                                                contentItem.bounce();
+                                            app?.execute();
+                                            return;
+                                        }
+                                        panel.requestWindow("cycle", ...windows.map(w => w.address));
+                                    }
+                                    onClicked: activateApp()
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        acceptedButtons: Qt.LeftButton
+                                        preventStealing: true
+                                        property real start: 0
+                                        property bool moved: false
+                                        cursorShape: panel.dragging === tile.modelData ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                                        onPressed: mouse => {
+                                            start = panel.vertical ? mouse.y : mouse.x;
+                                            moved = false;
+                                        }
+                                        onPositionChanged: mouse => {
+                                            if (!pressed)
+                                                return;
+                                            const delta = (panel.vertical ? mouse.y : mouse.x) - start;
+                                            if (!moved && Math.abs(delta) < Qt.styleHints.startDragDistance)
+                                                return;
+                                            moved = true;
+                                            panel.tipTarget = null;
+                                            panel.dragging = tile.modelData;
+                                            const step = tile.width + appTiles.spacing;
+                                            const last = panel.displayedItems.apps.length - 1;
+                                            panel.dragOffset = Math.max(-tile.index * step, Math.min((last - tile.index) * step, delta));
+                                            panel.dropIndex = tile.index + Math.round(panel.dragOffset / step);
+                                        }
+                                        onReleased: mouse => {
+                                            if (!moved) {
+                                                if (contains(Qt.point(mouse.x, mouse.y)))
+                                                    tile.activateApp();
+                                                return;
+                                            }
+                                            const pt = mapToItem(panel.contentItem, mouse.x, mouse.y);
+                                            const key = tile.modelData;
+                                            const destination = panel.contentItem.contains(pt) ? panel.dockKeys.indexOf(panel.displayedItems.apps[panel.dropIndex]) : -1;
+                                            moved = false;
+                                            panel.endDrag();
+                                            // Last: the new order rebuilds the tiles, this one included.
+                                            panel.reorder(key, destination);
+                                        }
+                                        onCanceled: if (moved)
+                                            panel.endDrag()
+                                        Component.onDestruction: if (moved && panel && panel.dragging === tile.modelData)
+                                            panel.endDrag()
+                                    }
+                                    TapHandler {
+                                        acceptedButtons: Qt.RightButton
+                                        onTapped: {
+                                            panel.openMenu(tile.modelData, tile);
+                                        }
+                                    }
+                                    Rectangle {
+                                        anchors.bottom: parent.bottom
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: root.islands || root.segments ? Math.round(tile.width * 0.27) : 4
+                                        height: 4
+                                        radius: 2
+                                        visible: !root.omarchyLayout && root.cfg.indicators !== false && tile.windows.length > 0 && tile.minimizedCount === 0
                                         color: root.dockInk
                                     }
-                                }
-                            }
-                        }
-                    }
-                    Repeater {
-                        property string keyList: JSON.stringify(panel.displayedItems.apps)
-                        model: JSON.parse(keyList)
-                        ToolButton {
-                            id: tile
-                            required property string modelData
-                            required property int index
-                            readonly property int sourceIndex: panel.dragging ? panel.displayedItems.apps.indexOf(panel.dragging) : -1
-                            readonly property real shift: !panel.dragging ? 0 : panel.dragging === modelData ? panel.dragOffset : index > sourceIndex && index <= panel.dropIndex ? -(width + tiles.spacing) : index < sourceIndex && index >= panel.dropIndex ? width + tiles.spacing : 0
-                            property var app: root.appFor(tile.modelData)
-                            property var windows: panel.windowsByApp.get(modelData) || []
-                            readonly property int minimizedCount: windows.filter(w => w.parked).length
-                            width: panel.iconSize
-                            height: width
-                            readonly property bool hasFocusedWindow: windows.some(w => !w.parked && w.address === root.state.active)
-                            background: Rectangle {
-                                radius: Math.round(tile.width * 0.25)
-                                color: Qt.alpha(root.focusAccent, root.light ? 0.20 : 0.32)
-                                border.color: Qt.alpha(root.light ? Qt.darker(root.focusAccent, 1.25) : Qt.lighter(root.focusAccent, 1.4), 0.9)
-                                border.width: 1
-                                opacity: tile.hasFocusedWindow && !root.omarchyLayout ? 1 : 0
-                                Behavior on opacity {
-                                    enabled: root.motion
-                                    NumberAnimation { duration: 110 }
-                                }
-                                transform: Translate {
-                                    x: panel.vertical ? 0 : tile.shift
-                                    y: panel.vertical ? tile.shift : 0
-                                }
-                            }
-                            hoverEnabled: true
-                            z: panel.dragging === modelData ? 2 : hovered ? 1 : 0
-                            padding: 0
-                            contentItem: DockGlyph {
-                                raised: !root.slim && root.cfg.tileFill === "raised"
-                                surface: root.background
-                                ink: root.ink
-                                transform: Translate {
-                                    x: panel.vertical ? 0 : tile.shift
-                                    y: panel.vertical ? tile.shift : 0
-                                }
-                                button: tile
-                                source: Quickshell.iconPath(tile.app?.icon || tile.modelData, true)
-                                edge: root.cfg.position
-                                zoomEnabled: !root.slim && root.cfg.zoom
-                                motion: root.motion
-                            }
-                            Rectangle {
-                                visible: tile.windows.length > 1
-                                z: 5
-                                anchors.top: parent.top
-                                anchors.right: parent.right
-                                anchors.topMargin: -2
-                                anchors.rightMargin: -1
-                                transform: Translate {
-                                    x: panel.vertical ? 0 : tile.shift
-                                    y: panel.vertical ? tile.shift : 0
-                                }
-                                height: 18
-                                width: Math.max(height, countLabel.implicitWidth + 8)
-                                radius: height / 2
-                                color: "#364760"
-                                border.color: "#b6c5da"
-                                Text {
-                                    id: countLabel
-                                    anchors.centerIn: parent
-                                    color: "white"
-                                    font.pixelSize: 11
-                                    font.weight: Font.DemiBold
-                                    text: tile.windows.length
-                                }
-                            }
-                            FileDrop {
-                                anchors.fill: parent; z: 4
-                                helper: root.helper; light: root.light; appId: tile.app?.id || ""
-                                onContainsDragChanged: { panel.fileHoverCount += containsDrag ? 1 : -1; fileDragGrace.restart() }
-                                onLaunchRequested: if (root.launchMotion) tile.contentItem.bounce()
-                                onCompatibleChanged: if (compatible) panel.tipTarget = null
-                            }
-                            property var preview: hovered && windows.length === 1 && windows[0].parked ? Hyprland.toplevels.values.find(t => String(t.address).replace(/^0x/, "") === windows[0].address.slice(2))?.wayland : null
-                            Loader {
-                                anchors.fill: parent
-                                anchors.margins: 5
-                                active: !!tile.preview
-                                sourceComponent: ScreencopyView {
-                                    captureSource: tile.preview || null
-                                    live: false
-                                    paintCursor: false
-                                }
-                            }
-                            Accessible.name: (app?.name || modelData) + (minimizedCount > 0
-                                ? (minimizedCount === 1 ? " · 1 minimized window" : " · " + minimizedCount + " minimized windows") : "")
-                            onHoveredChanged: panel.tip(tile, hovered)
-                            TapHandler {
-                                acceptedButtons: Qt.MiddleButton
-                                onTapped: { if (root.launchMotion && tile.app) tile.contentItem.bounce(); root.newWindow(tile.app) }
-                            }
-                            function activateApp() {
-                                if (!windows.length) {
-                                    if (app && root.launchMotion)
-                                        contentItem.bounce();
-                                    app?.execute();
-                                    return;
-                                }
-                                panel.requestWindow("cycle", ...windows.map(w => w.address));
-                            }
-                            onClicked: activateApp()
-                            MouseArea {
-                                anchors.fill: parent
-                                acceptedButtons: Qt.LeftButton
-                                preventStealing: true
-                                property real start: 0
-                                property bool moved: false
-                                cursorShape: panel.dragging === tile.modelData ? Qt.ClosedHandCursor : Qt.PointingHandCursor
-                                onPressed: mouse => {
-                                    start = panel.vertical ? mouse.y : mouse.x;
-                                    moved = false;
-                                }
-                                onPositionChanged: mouse => {
-                                    if (!pressed)
-                                        return;
-                                    const delta = (panel.vertical ? mouse.y : mouse.x) - start;
-                                    if (!moved && Math.abs(delta) < Qt.styleHints.startDragDistance)
-                                        return;
-                                    moved = true;
-                                    panel.tipTarget = null;
-                                    panel.dragging = tile.modelData;
-                                    const step = tile.width + tiles.spacing;
-                                    const last = panel.displayedItems.apps.length - 1;
-                                    panel.dragOffset = Math.max(-tile.index * step, Math.min((last - tile.index) * step, delta));
-                                    panel.dropIndex = tile.index + Math.round(panel.dragOffset / step);
-                                }
-                                onReleased: mouse => {
-                                    if (!moved) {
-                                        if (contains(Qt.point(mouse.x, mouse.y)))
-                                            tile.activateApp();
-                                        return;
+                                    OmarchyIndicator {
+                                        position: root.cfg.position
+                                        focused: tile.hasFocusedWindow
+                                        slim: root.slim
+                                        indicatorStyle: root.cfg.slimIndicatorStyle || "line"
+                                        visible: root.omarchyLayout && (focused || (root.cfg.indicators !== false && tile.windows.length > tile.minimizedCount))
+                                        transform: Translate {
+                                            x: panel.vertical ? 0 : tile.shift
+                                            y: panel.vertical ? tile.shift : 0
+                                        }
                                     }
-                                    const pt = mapToItem(panel.contentItem, mouse.x, mouse.y);
-                                    if (panel.contentItem.contains(pt))
-                                        panel.reorder(tile.modelData, panel.dockKeys.indexOf(panel.displayedItems.apps[panel.dropIndex]));
-                                    panel.endDrag();
-                                }
-                                onCanceled: if (moved)
-                                    panel.endDrag()
-                                Component.onDestruction: if (moved && panel && panel.dragging === tile.modelData)
-                                    panel.endDrag()
-                            }
-                            TapHandler {
-                                acceptedButtons: Qt.RightButton
-                                onTapped: {
-                                    panel.openMenu(tile.modelData, tile);
+                                    MinimizedCorners {
+                                        anchors.fill: parent
+                                        active: root.cfg.indicators !== false && tile.minimizedCount > 0
+                                        z: 5
+                                        transform: Translate {
+                                            x: panel.vertical ? 0 : tile.shift
+                                            y: panel.vertical ? tile.shift : 0
+                                        }
+                                    }
                                 }
                             }
-                            Rectangle {
-                                anchors.bottom: parent.bottom
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: root.islands ? Math.round(tile.width * 0.27) : 4
-                                height: 4
-                                radius: 2
-                                visible: !root.omarchyLayout && root.cfg.indicators !== false && tile.windows.length > 0 && tile.minimizedCount === 0
-                                color: root.dockInk
-                            }
-                            OmarchyIndicator {
-                                position: root.cfg.position
-                                focused: tile.hasFocusedWindow
-                                slim: root.slim
-                                indicatorStyle: root.cfg.slimIndicatorStyle || "line"
-                                visible: root.omarchyLayout && (focused || (root.cfg.indicators !== false && tile.windows.length > tile.minimizedCount))
-                                transform: Translate {
-                                    x: panel.vertical ? 0 : tile.shift
-                                    y: panel.vertical ? tile.shift : 0
+                            Item {
+                                // With nothing after it, a segment has no use for the divider: only the resize handle stays.
+                                readonly property bool last: root.segments && !panel.displayedItems.recent.length && !panel.displayedItems.folders.length && !panel.displayedItems.minimized.length
+                                readonly property int breadth: last ? 6 : 12
+                                width: panel.vertical ? panel.iconSize : breadth
+                                height: panel.vertical ? breadth : panel.iconSize
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: panel.vertical ? parent.width * 0.66 : 2
+                                    height: panel.vertical ? 2 : parent.height * 0.66
+                                    radius: 1
+                                    visible: !root.islands && !parent.last || grip.containsMouse || grip.pressed
+                                    color: root.omarchyLayout ? Qt.alpha(root.dockInk, grip.containsMouse ? 1 : 0.32) : grip.containsMouse ? "#e1e3ef" : "#80838f"
+                                }
+                                MouseArea {
+                                    id: grip
+                                    enabled: !root.slim
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    preventStealing: true
+                                    cursorShape: panel.vertical ? Qt.SizeHorCursor : Qt.SizeVerCursor
+                                    property real start: 0
+                                    property int initial: 0
+                                    function coordinate(m) {
+                                        const pt = mapToGlobal(m.x, m.y);
+                                        return panel.vertical ? (root.cfg.position === "left" ? pt.x : -pt.x) : panel.top ? pt.y : -pt.y;
+                                    }
+                                    onPressed: m => {
+                                        start = coordinate(m);
+                                        initial = root.cfg.size;
+                                        panel.resizeSize = initial;
+                                    }
+                                    onPositionChanged: m => {
+                                        if (pressed)
+                                            panel.resizeSize = Math.max(30, Math.min(68, initial + Math.round(coordinate(m) - start)));
+                                    }
+                                    onReleased: {
+                                        const value = panel.resizeSize;
+                                        panel.resizeSize = 0;
+                                        if (value !== initial)
+                                            root.set("size", value);
+                                    }
+                                    onCanceled: panel.resizeSize = 0
                                 }
                             }
-                            MinimizedCorners {
-                                anchors.fill: parent
-                                active: root.cfg.indicators !== false && tile.minimizedCount > 0
-                                z: 5
-                                transform: Translate {
-                                    x: panel.vertical ? 0 : tile.shift
-                                    y: panel.vertical ? tile.shift : 0
+                            Repeater {
+                                model: panel.displayedItems.recent
+                                ToolButton {
+                                    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
+                                    required property var modelData
+                                    width: panel.iconSize
+                                    height: width
+                                    background: Item {}
+                                    Accessible.name: modelData.name + " · recent"
+                                    contentItem: DockGlyph {
+                                        raised: !root.slim && root.cfg.tileFill === "raised"
+                                        surface: root.background
+                                        ink: root.ink
+                                        button: parent
+                                        source: Quickshell.iconPath(parent.modelData.icon, true)
+                                        edge: root.cfg.position
+                                        zoomEnabled: !root.slim && root.cfg.zoom
+                                        motion: root.motion
+                                    }
+                                    onHoveredChanged: panel.tip(this, hovered)
+                                    FileDrop {
+                                        anchors.fill: parent
+                                        helper: root.helper; light: root.light; appId: parent.modelData.id
+                                        onContainsDragChanged: { panel.fileHoverCount += containsDrag ? 1 : -1; fileDragGrace.restart() }
+                                        onLaunchRequested: if (root.launchMotion) parent.contentItem.bounce()
+                                    }
+                                    onClicked: {
+                                        if (root.launchMotion)
+                                            contentItem.bounce();
+                                        modelData.execute();
+                                    }
+                                }
+                            }
+                            Repeater {
+                                model: panel.displayedItems.folders
+                                ToolButton {
+                                    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
+                                    required property string modelData
+                                    width: panel.iconSize
+                                    height: width
+                                    background: Item {}
+                                    Accessible.name: modelData
+                                    contentItem: DockGlyph {
+                                        raised: !root.slim && root.cfg.tileFill === "raised"
+                                        surface: root.background
+                                        ink: root.ink
+                                        button: parent
+                                        source: Quickshell.iconPath("folder", true)
+                                        edge: root.cfg.position
+                                        zoomEnabled: !root.slim && root.cfg.zoom
+                                        motion: root.motion
+                                    }
+                                    onHoveredChanged: panel.tip(this, hovered)
+                                    onClicked: {
+                                        panel.stackPath = modelData;
+                                        stack.parent = this;
+                                        stack.open();
+                                    }
+                                }
+                            }
+                            Repeater {
+                                model: panel.displayedItems.minimized
+                                ToolButton {
+                                    HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
+                                    required property var modelData
+                                    width: panel.iconSize
+                                    height: width
+                                    Accessible.name: modelData.title + " · minimized"
+                                    contentItem: WindowThumb {
+                                        client: parent.modelData
+                                        capturing: panel.shown
+                                    }
+                                    MinimizedCorners {
+                                        anchors.fill: parent
+                                        z: 1
+                                    }
+                                    onHoveredChanged: panel.tip(this, hovered)
+                                    onClicked: panel.requestWindow("focus", modelData.address)
                                 }
                             }
                         }
                     }
                     Item {
-                        width: panel.vertical ? panel.iconSize : 12
-                        height: panel.vertical ? 12 : panel.iconSize
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: panel.vertical ? parent.width * 0.66 : 2
-                            height: panel.vertical ? 2 : parent.height * 0.66
-                            radius: 1
-                            visible: !root.islands || grip.containsMouse || grip.pressed
-                            color: root.omarchyLayout ? Qt.alpha(root.dockInk, grip.containsMouse ? 1 : 0.32) : grip.containsMouse ? "#e1e3ef" : "#80838f"
-                        }
-                        MouseArea {
-                            id: grip
-                            enabled: !root.slim
+                        id: widgetGroup
+                        visible: panel.widgetBudget.count > 0
+                        width: widgetTiles.implicitWidth
+                        height: widgetTiles.implicitHeight
+                        Loader {
+                            // Behind the tiles, as tall as the dock.
+                            z: -1
                             anchors.fill: parent
-                            hoverEnabled: true
-                            preventStealing: true
-                            cursorShape: panel.vertical ? Qt.SizeHorCursor : Qt.SizeVerCursor
-                            property real start: 0
-                            property int initial: 0
-                            function coordinate(m) {
-                                const pt = mapToGlobal(m.x, m.y);
-                                return panel.vertical ? (root.cfg.position === "left" ? pt.x : -pt.x) : -pt.y;
+                            anchors.leftMargin: panel.vertical ? -shelf.segmentReach : -panel.segmentPad
+                            anchors.rightMargin: anchors.leftMargin
+                            anchors.topMargin: panel.vertical ? -panel.segmentPad : -shelf.segmentReach
+                            anchors.bottomMargin: anchors.topMargin
+                            active: root.segments
+                            sourceComponent: barSurface
+                        }
+                        Grid {
+                            id: widgetTiles
+                            rows: panel.vertical ? -1 : 1
+                            columns: panel.vertical ? 1 : -1
+                            spacing: panel.fit.spacing + panel.widgetBreak
+                            Repeater {
+                                id: dockWidgets
+                                model: plugins
+                                onItemAdded: Qt.callLater(panel.refreshWidgetBudget)
+                                onItemRemoved: Qt.callLater(panel.refreshWidgetBudget)
+                                delegate: Loader {
+                                    id: widgetHost
+                                    required property string pluginId
+                                    required property string widgetUrl
+                                    required property string serviceUrl
+                                    required property string setting
+                                    required property bool defaultOn
+                                    readonly property var service: root.services[pluginId] || null
+                                    active: root.pluginEnabled(setting, defaultOn) && (!serviceUrl || !!service)
+                                    visible: dockWidgetReady
+                                    readonly property bool dockWidgetReady: status === Loader.Ready
+                                    readonly property real dockExtraWidth: item?.dockExtraWidth ?? 0
+                                    readonly property bool compact: root.slim || panel.fit.compact
+                                    // Keep the binding alive when the slim face unloads to restore the original opacity.
+                                    Binding {
+                                        target: widgetHost.item
+                                        property: "opacity"
+                                        when: root.slim && widgetHost.dockWidgetReady && !!slimFace.item?.glyph
+                                        value: 0
+                                        restoreMode: Binding.RestoreBindingOrValue
+                                    }
+                                    // Widgets side by side in one capsule are told apart by a hairline.
+                                    Rectangle {
+                                        visible: root.flatTiles && (panel.vertical ? widgetHost.y : widgetHost.x) > 0
+                                        x: panel.vertical ? (parent.width - width) / 2 : -Math.round(widgetTiles.spacing / 2)
+                                        y: panel.vertical ? -Math.round(widgetTiles.spacing / 2) : (parent.height - height) / 2
+                                        width: panel.vertical ? parent.width * 0.5 : 1
+                                        height: panel.vertical ? 1 : parent.height * 0.5
+                                        color: Qt.alpha(root.dockInk, 0.22)
+                                    }
+                                    // In a segment the capsule is the widget's background; its own face shows on hover and while open.
+                                    Binding {
+                                        target: root.flatTiles && widgetHost.dockWidgetReady && widgetHost.item.keepFace !== true ? widgetHost.item.background ?? null : null
+                                        property: "opacity"
+                                        value: widgetHost.keepOpen || widgetHost.item?.hovered || widgetHost.item?.visualFocus || widgetHost.item?.receiving ? 1 : 0
+                                    }
+                                    Loader {
+                                        id: slimFace
+                                        anchors.fill: parent
+                                        active: root.slim && widgetHost.dockWidgetReady
+                                        z: 1
+                                        sourceComponent: SlimWidget { host: widgetHost }
+                                    }
+                                    onDockWidgetReadyChanged: {
+                                        panel.widgetDrag = null;
+                                        Qt.callLater(panel.refreshWidgetBudget);
+                                    }
+                                    onDockExtraWidthChanged: Qt.callLater(panel.refreshWidgetBudget)
+                                    readonly property bool keepOpen: !!item?.keepOpen
+                                    readonly property bool ownsDockDrag: item?.ownsDockDrag === true
+                                    readonly property real reorderShift: panel.widgetShift(pluginId)
+                                    z: panel.widgetDrag?.source === widgetHost ? 3 : 0
+                                    transform: Translate {
+                                        x: panel.vertical ? 0 : widgetHost.reorderShift
+                                        y: panel.vertical ? widgetHost.reorderShift : 0
+                                    }
+                                    Component.onDestruction: if (panel)
+                                        panel.endWidgetDrag(widgetHost, null)
+                                    MouseArea {
+                                        id: reorderGrip
+                                        // A tap on the grip opens the tray. A drag transfers the grab to the reorder handler.
+                                        onClicked: widgetHost.item?.click?.()
+                                        visible: widgetHost.ownsDockDrag && panel.widgetBudget.count > 1
+                                        anchors.top: parent.top
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        height: root.slim ? Math.min(6, Math.floor(parent.height / 3)) : 10
+                                        z: 1
+                                        hoverEnabled: true
+                                        cursorShape: Qt.OpenHandCursor
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: 14
+                                            height: 2
+                                            radius: 1
+                                            color: Qt.alpha(widgetHost.ink, reorderGrip.containsMouse ? 0.8 : 0.32)
+                                        }
+                                    }
+                                    DragHandler {
+                                        parent: widgetHost.ownsDockDrag ? reorderGrip : widgetHost
+                                        target: null
+                                        enabled: widgetHost.dockWidgetReady && panel.widgetBudget.count > 1 && !panel.fullscreen
+                                        acceptedButtons: Qt.LeftButton
+                                        cursorShape: Qt.ClosedHandCursor
+                                        xAxis.enabled: !panel.vertical
+                                        yAxis.enabled: panel.vertical
+                                        onActiveTranslationChanged: if (active)
+                                            panel.updateWidgetDrag(widgetHost, activeTranslation)
+                                        onGrabChanged: (transition, point) => {
+                                            if (transition === PointerDevice.GrabExclusive)
+                                                panel.beginWidgetDrag(widgetHost);
+                                            else if (transition === PointerDevice.UngrabExclusive)
+                                                panel.endWidgetDrag(widgetHost, point.scenePosition);
+                                            else if (transition === PointerDevice.CancelGrabExclusive)
+                                                panel.endWidgetDrag(widgetHost, null);
+                                        }
+                                    }
+                                    readonly property var cfg: root.cfg
+                                    readonly property color background: root.background
+                                    readonly property color surface: root.surface
+                                    readonly property color accent: root.focusAccent
+                                    readonly property color ink: root.ink
+                                    readonly property real panelRadius: root.previewDockRounding
+                                    readonly property var omarchyShell: root.shell
+                                    readonly property var barWidgetRegistry: root.barWidgetRegistry
+                                    readonly property bool flatTiles: root.flatTiles
+                                    readonly property bool glass: root.panelGlass
+                                    readonly property real glassOpacity: root.panelGlassFill
+                                    readonly property int edge: panel.iconSize
+                                    readonly property int preferredEdge: panel.preferredIconSize
+                                    readonly property int extent: panel.reach
+                                    readonly property bool vertical: panel.vertical
+                                    readonly property bool leftEdge: cfg.position === "left"
+                                    readonly property bool topEdge: panel.top
+                                    readonly property bool shown: panel.shown
+                                    readonly property int screenWidth: panel.screen.width
+                                    readonly property int screenHeight: panel.screen.height
+                                    readonly property int availableWidth: screenWidth - panel.lengthPadding - appGroup.width - endGroup.width - 2 * tiles.spacing
+                                        - widgetTiles.children.reduce((sum, c) => sum + (c !== widgetHost && c.visible && c.width > 0 ? c.width + widgetTiles.spacing : 0), 0)
+                                    function preference(key, fallback) {
+                                        return cfg["plugin." + pluginId + ".config." + key] ?? fallback;
+                                    }
+                                    function savePreference(key, value) {
+                                        if (/^[a-zA-Z0-9_-]+$/.test(key))
+                                            root.set("plugin." + pluginId + ".config." + key, value);
+                                    }
+                                    function set(key, value) { root.set(key, value); }
+                                    function tip(target, show) {
+                                        if (show) panel.tip(target, true);
+                                        else if (panel.tipTarget === target) panel.tipTarget = null;
+                                    }
+                                    onWidgetUrlChanged: setSource(widgetUrl, {host: widgetHost})
+                                }
                             }
-                            onPressed: m => {
-                                start = coordinate(m);
-                                initial = root.cfg.size;
-                                panel.resizeSize = initial;
-                            }
-                            onPositionChanged: m => {
-                                if (pressed)
-                                    panel.resizeSize = Math.max(30, Math.min(68, initial + Math.round(coordinate(m) - start)));
-                            }
-                            onReleased: {
-                                const value = panel.resizeSize;
-                                panel.resizeSize = 0;
-                                if (value !== initial)
-                                    root.set("size", value);
-                            }
-                            onCanceled: panel.resizeSize = 0
                         }
                     }
-                    Repeater {
-                        model: panel.displayedItems.recent
-                        ToolButton {
-                            HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
-                            required property var modelData
-                            width: panel.iconSize
-                            height: width
-                            background: Item {}
-                            Accessible.name: modelData.name + " · recent"
-                            contentItem: DockGlyph {
-                                raised: !root.slim && root.cfg.tileFill === "raised"
-                                surface: root.background
-                                ink: root.ink
-                                button: parent
-                                source: Quickshell.iconPath(parent.modelData.icon, true)
-                                edge: root.cfg.position
-                                zoomEnabled: !root.slim && root.cfg.zoom
-                                motion: root.motion
-                            }
-                            onHoveredChanged: panel.tip(this, hovered)
-                            FileDrop {
-                                anchors.fill: parent
-                                helper: root.helper; light: root.light; appId: parent.modelData.id
-                                onContainsDragChanged: { panel.fileHoverCount += containsDrag ? 1 : -1; fileDragGrace.restart() }
-                                onLaunchRequested: if (root.launchMotion) parent.contentItem.bounce()
-                            }
-                            onClicked: {
-                                if (root.launchMotion)
-                                    contentItem.bounce();
-                                modelData.execute();
-                            }
+                    Item {
+                        id: endGroup
+                        width: endTiles.implicitWidth
+                        height: endTiles.implicitHeight
+                        Loader {
+                            // Behind the tiles, as tall as the dock.
+                            z: -1
+                            anchors.fill: parent
+                            anchors.leftMargin: panel.vertical ? -shelf.segmentReach : -panel.segmentPad
+                            anchors.rightMargin: anchors.leftMargin
+                            anchors.topMargin: panel.vertical ? -panel.segmentPad : -shelf.segmentReach
+                            anchors.bottomMargin: anchors.topMargin
+                            active: root.segments
+                            sourceComponent: barSurface
                         }
-                    }
-                    Repeater {
-                        model: panel.displayedItems.folders
-                        ToolButton {
-                            HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
-                            required property string modelData
-                            width: panel.iconSize
-                            height: width
-                            background: Item {}
-                            Accessible.name: modelData
-                            contentItem: DockGlyph {
-                                raised: !root.slim && root.cfg.tileFill === "raised"
-                                surface: root.background
-                                ink: root.ink
-                                button: parent
-                                source: Quickshell.iconPath("folder", true)
-                                edge: root.cfg.position
-                                zoomEnabled: !root.slim && root.cfg.zoom
-                                motion: root.motion
-                            }
-                            onHoveredChanged: panel.tip(this, hovered)
-                            onClicked: {
-                                panel.stackPath = modelData;
-                                stack.parent = this;
-                                stack.open();
-                            }
-                        }
-                    }
-                    Repeater {
-                        model: panel.displayedItems.minimized
-                        ToolButton {
-                            HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
-                            required property var modelData
-                            width: panel.iconSize
-                            height: width
-                            Accessible.name: modelData.title + " · minimized"
-                            contentItem: WindowThumb {
-                                client: parent.modelData
-                                capturing: panel.shown
-                            }
-                            MinimizedCorners {
-                                anchors.fill: parent
-                                z: 1
-                            }
-                            onHoveredChanged: panel.tip(this, hovered)
-                            onClicked: panel.requestWindow("focus", modelData.address)
-                        }
-                    }
-                    Repeater {
-                        id: dockWidgets
-                        model: plugins
-                        onItemAdded: Qt.callLater(panel.refreshWidgetBudget)
-                        onItemRemoved: Qt.callLater(panel.refreshWidgetBudget)
-                        delegate: Loader {
-                            id: widgetHost
-                            required property string pluginId
-                            required property string widgetUrl
-                            required property string serviceUrl
-                            required property string setting
-                            required property bool defaultOn
-                            readonly property var service: root.services[pluginId] || null
-                            active: root.pluginEnabled(setting, defaultOn) && (!serviceUrl || !!service)
-                            visible: dockWidgetReady
-                            readonly property bool dockWidgetReady: status === Loader.Ready
-                            readonly property real dockExtraWidth: item?.dockExtraWidth ?? 0
-                            readonly property bool compact: root.slim || panel.fit.compact
-                            // Keep the binding alive when the slim face unloads to restore the original opacity.
-                            Binding {
-                                target: widgetHost.item
-                                property: "opacity"
-                                when: root.slim && widgetHost.dockWidgetReady && !!slimFace.item?.glyph
-                                value: 0
-                                restoreMode: Binding.RestoreBindingOrValue
-                            }
-                            Loader {
-                                id: slimFace
-                                anchors.fill: parent
-                                active: root.slim && widgetHost.dockWidgetReady
-                                z: 1
-                                sourceComponent: SlimWidget { host: widgetHost }
-                            }
-                            onDockWidgetReadyChanged: {
-                                panel.widgetDrag = null;
-                                Qt.callLater(panel.refreshWidgetBudget);
-                            }
-                            onDockExtraWidthChanged: Qt.callLater(panel.refreshWidgetBudget)
-                            readonly property bool keepOpen: !!item?.keepOpen
-                            readonly property bool ownsDockDrag: item?.ownsDockDrag === true
-                            readonly property real reorderShift: panel.widgetShift(pluginId)
-                            z: panel.widgetDrag?.source === widgetHost ? 3 : 0
-                            transform: Translate {
-                                x: panel.vertical ? 0 : widgetHost.reorderShift
-                                y: panel.vertical ? widgetHost.reorderShift : 0
-                            }
-                            Component.onDestruction: if (panel)
-                                panel.endWidgetDrag(widgetHost, null)
-                            MouseArea {
-                                id: reorderGrip
-                                // A tap on the grip opens the tray. A drag transfers the grab to the reorder handler.
-                                onClicked: widgetHost.item?.click?.()
-                                visible: widgetHost.ownsDockDrag && panel.widgetBudget.count > 1
-                                anchors.top: parent.top
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                height: root.slim ? Math.min(6, Math.floor(parent.height / 3)) : 10
-                                z: 1
+                        Grid {
+                            id: endTiles
+                            // One line, sized to its items: spare columns would add a trailing gap.
+                            rows: panel.vertical ? -1 : 1
+                            columns: panel.vertical ? 1 : -1
+                            spacing: panel.fit.spacing
+                            ToolButton {
+                                id: overflowButton
+                                HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
+                                visible: panel.overflowItems.length > 0
+                                width: panel.iconSize
+                                height: width
+                                padding: 0
                                 hoverEnabled: true
-                                cursorShape: Qt.OpenHandCursor
-                                Rectangle {
-                                    anchors.centerIn: parent
-                                    width: 14
-                                    height: 2
-                                    radius: 1
-                                    color: Qt.alpha(widgetHost.ink, reorderGrip.containsMouse ? 0.8 : 0.32)
+                                text: "+" + panel.overflowItems.length
+                                Accessible.name: panel.overflowItems.length + " more dock items"
+                                onHoveredChanged: panel.tip(this, hovered)
+                                onClicked: {
+                                    panel.tipTarget = null;
+                                    menuHost.anchorPoint = mapToItem(panel.contentItem, width / 2, height / 2);
+                                    menuHost.visible = true;
+                                    overflowMenu.open();
+                                }
+                                background: Rectangle {
+                                    radius: 8
+                                    color: Qt.alpha(root.dockInk, overflowButton.hovered ? 0.13 : 0.07)
+                                    border.color: Qt.alpha(root.dockInk, 0.20)
+                                }
+                                contentItem: Text {
+                                    text: overflowButton.text
+                                    color: root.dockInk
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
                                 }
                             }
-                            DragHandler {
-                                parent: widgetHost.ownsDockDrag ? reorderGrip : widgetHost
-                                target: null
-                                enabled: widgetHost.dockWidgetReady && panel.widgetBudget.count > 1 && !panel.fullscreen
-                                acceptedButtons: Qt.LeftButton
-                                cursorShape: Qt.ClosedHandCursor
-                                xAxis.enabled: !panel.vertical
-                                yAxis.enabled: panel.vertical
-                                onActiveTranslationChanged: if (active)
-                                    panel.updateWidgetDrag(widgetHost, activeTranslation)
-                                onGrabChanged: (transition, point) => {
-                                    if (transition === PointerDevice.GrabExclusive)
-                                        panel.beginWidgetDrag(widgetHost);
-                                    else if (transition === PointerDevice.UngrabExclusive)
-                                        panel.endWidgetDrag(widgetHost, point.scenePosition);
-                                    else if (transition === PointerDevice.CancelGrabExclusive)
-                                        panel.endWidgetDrag(widgetHost, null);
+                            ToolButton {
+                                id: optionsButton
+                                HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
+                                background: Rectangle {
+                                    radius: 10
+                                    opacity: root.glassFinish ? 1 - root.glassOpacity : 0
+                                    color: Qt.tint(root.background, Qt.alpha(root.ink, optionsButton.down ? 0.16 : optionsButton.hovered ? 0.10 : 0.04))
+                                    border.color: optionsButton.visualFocus ? root.focusAccent : Qt.alpha(root.ink, 0.18)
+                                }
+                                hoverEnabled: true
+                                z: hovered ? 1 : 0
+                                padding: 0
+                                contentItem: DockGlyph {
+                                        raised: !root.slim && root.cfg.tileFill === "raised"
+                                        surface: root.background
+                                        ink: root.ink
+                                    button: optionsButton
+                                    source: Quickshell.iconPath("preferences-system", true)
+                                    edge: root.cfg.position
+                                    zoomEnabled: !root.slim && root.cfg.zoom
+                                    motion: root.motion
+                                }
+                                onHoveredChanged: panel.tip(optionsButton, hovered)
+                                width: panel.iconSize
+                                height: width
+                                Accessible.name: "Dock options"
+                                onClicked: {
+                                    panel.openMenu("", optionsButton);
                                 }
                             }
-                            readonly property var cfg: root.cfg
-                            readonly property color background: root.background
-                            readonly property color surface: root.surface
-                            readonly property color accent: root.focusAccent
-                            readonly property color ink: root.ink
-                            readonly property real panelRadius: root.previewDockRounding
-                            readonly property var omarchyShell: root.shell
-                            readonly property var barWidgetRegistry: root.barWidgetRegistry
-                            readonly property bool glass: root.panelGlass
-                            readonly property real glassOpacity: root.glassOpacity
-                            readonly property int edge: panel.iconSize
-                            readonly property int preferredEdge: panel.preferredIconSize
-                            readonly property int extent: panel.extent
-                            readonly property bool vertical: panel.vertical
-                            readonly property bool leftEdge: cfg.position === "left"
-                            readonly property bool shown: panel.shown
-                            readonly property int screenWidth: panel.screen.width
-                            readonly property int screenHeight: panel.screen.height
-                            readonly property int availableWidth: screenWidth - panel.lengthPadding - tiles.children.reduce(
-                                (sum, c) => sum + (c !== widgetHost && c.visible && c.width > 0 ? c.width + tiles.spacing : 0), 0)
-                            function preference(key, fallback) {
-                                return cfg["plugin." + pluginId + ".config." + key] ?? fallback;
-                            }
-                            function savePreference(key, value) {
-                                if (/^[a-zA-Z0-9_-]+$/.test(key))
-                                    root.set("plugin." + pluginId + ".config." + key, value);
-                            }
-                            function set(key, value) { root.set(key, value); }
-                            function tip(target, show) {
-                                if (show) panel.tip(target, true);
-                                else if (panel.tipTarget === target) panel.tipTarget = null;
-                            }
-                            onWidgetUrlChanged: setSource(widgetUrl, {host: widgetHost})
-                        }
-                    }
-                    ToolButton {
-                        id: overflowButton
-                        HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
-                        visible: panel.overflowItems.length > 0
-                        width: panel.iconSize
-                        height: width
-                        padding: 0
-                        hoverEnabled: true
-                        text: "+" + panel.overflowItems.length
-                        Accessible.name: panel.overflowItems.length + " more dock items"
-                        onHoveredChanged: panel.tip(this, hovered)
-                        onClicked: {
-                            panel.tipTarget = null;
-                            menuHost.anchorPoint = mapToItem(panel.contentItem, width / 2, height / 2);
-                            menuHost.visible = true;
-                            overflowMenu.open();
-                        }
-                        background: Rectangle {
-                            radius: 8
-                            color: Qt.alpha(root.dockInk, overflowButton.hovered ? 0.13 : 0.07)
-                            border.color: Qt.alpha(root.dockInk, 0.20)
-                        }
-                        contentItem: Text {
-                            text: overflowButton.text
-                            color: root.dockInk
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-                    ToolButton {
-                        id: optionsButton
-                        HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
-                        background: Rectangle {
-                            radius: 10
-                            opacity: root.glassFinish ? 1 - root.glassOpacity : 0
-                            color: Qt.tint(root.background, Qt.alpha(root.ink, optionsButton.down ? 0.16 : optionsButton.hovered ? 0.10 : 0.04))
-                            border.color: optionsButton.visualFocus ? root.focusAccent : Qt.alpha(root.ink, 0.18)
-                        }
-                        hoverEnabled: true
-                        z: hovered ? 1 : 0
-                        padding: 0
-                        contentItem: DockGlyph {
-                                raised: !root.slim && root.cfg.tileFill === "raised"
-                                surface: root.background
-                                ink: root.ink
-                            button: optionsButton
-                            source: Quickshell.iconPath("preferences-system", true)
-                            edge: root.cfg.position
-                            zoomEnabled: !root.slim && root.cfg.zoom
-                            motion: root.motion
-                        }
-                        onHoveredChanged: panel.tip(optionsButton, hovered)
-                        width: panel.iconSize
-                        height: width
-                        Accessible.name: "Dock options"
-                        onClicked: {
-                            panel.openMenu("", optionsButton);
                         }
                     }
                 }
@@ -1429,11 +1581,11 @@ Item {
                 ink: root.ink
                 accent: root.focusAccent
                 maxWidth: panel.screen.width - (panel.vertical ? panel.extent : 0) - 14
-                maxHeight: panel.screen.height - (panel.vertical ? 0 : panel.extent) - 14
+                maxHeight: panel.screen.height - (panel.vertical ? 0 : panel.reach) - 14
                 parent: panel.contentItem
                 path: panel.stackPath
                 x: panel.vertical ? (root.cfg.position === "left" ? parent.width : -width) : (parent.width - width) / 2
-                y: panel.vertical ? (parent.height - height) / 2 : -height
+                y: panel.vertical ? (parent.height - height) / 2 : panel.top ? parent.height : -height
             }
             PanelWindow {
                 id: menuHost
@@ -1454,19 +1606,19 @@ Item {
                 modal: true
                 dim: false
                 width: Math.min(310, panel.screen.width - (panel.vertical ? panel.extent : 0) - 12)
-                height: Math.min(implicitHeight, panel.screen.height - (panel.vertical ? 0 : panel.extent) - 8)
+                height: Math.min(implicitHeight, panel.screen.height - (panel.vertical ? 0 : panel.reach) - 8)
                 x: panel.vertical ? (root.cfg.position === "left" ? panel.width : menuHost.width - panel.width - width)
                                   : Math.max(0, Math.min(menuHost.width - width, (menuHost.width - panel.width) / 2 + menuHost.anchorPoint.x - width / 2))
                 y: panel.vertical ? Math.max(0, Math.min(menuHost.height - height, (menuHost.height - panel.height) / 2 + menuHost.anchorPoint.y - height / 2))
-                                  : menuHost.height - panel.height - height
+                                  : panel.top ? panel.inset + panel.height : menuHost.height - panel.height - height
                 padding: 8
                 onClosed: menuHost.visible = false
-                GlassSurface {
+                background: GlassSurface {
                     radius: 14
                     ink: root.ink
                     background: root.background
                     glass: root.panelGlass
-                    glassOpacity: root.glassOpacity
+                    glassOpacity: root.panelGlassFill
                 }
                 Instantiator {
                     model: panel.overflowItems
@@ -1495,7 +1647,7 @@ Item {
                 x: panel.vertical ? (root.cfg.position === "left" ? panel.width : menuHost.width - panel.width - width)
                                   : Math.max(0, Math.min(menuHost.width - width, (menuHost.width - panel.width) / 2 + menuHost.anchorPoint.x - width / 2))
                 y: panel.vertical ? Math.max(0, Math.min(menuHost.height - height, (menuHost.height - panel.height) / 2 + menuHost.anchorPoint.y - height / 2))
-                                  : menuHost.height - panel.height - height
+                                  : panel.top ? panel.inset + panel.height : menuHost.height - panel.height - height
                 modal: true
                 dim: false
                 onClosed: { menuHost.visible = false; panel.selectedWins = []; }
@@ -1509,7 +1661,7 @@ Item {
                 }
                 readonly property var selectedApp: panel.selected ? root.appFor(panel.selected) : null
                 width: Math.min(panel.screen.width - (panel.vertical ? panel.extent : 0) - 12, panel.selectedWins.length ? 412 : 282)
-                height: Math.min(implicitHeight, panel.screen.height - (panel.vertical ? 0 : panel.extent) - 8)
+                height: Math.min(implicitHeight, panel.screen.height - (panel.vertical ? 0 : panel.reach) - 8)
                 padding: 8
                 delegate: DockOption {
                     ink: root.ink
@@ -1530,12 +1682,12 @@ Item {
                         }
                     }
                 }
-                GlassSurface {
+                background: GlassSurface {
                     radius: 14
                     ink: root.ink
                     background: root.background
                     glass: root.panelGlass
-                    glassOpacity: root.glassOpacity
+                    glassOpacity: root.panelGlassFill
                 }
                 popupType: Popup.Item
                 Item {
@@ -1580,7 +1732,7 @@ Item {
                     visible: panel.selected.length > 0 && !!root.appFor(panel.selected)
                     text: "New window"
                     onTriggered: {
-                        const tile = tiles.children.find(child => child.modelData === panel.selected);
+                        const tile = appTiles.children.find(child => child.modelData === panel.selected);
                         if (root.launchMotion && tile?.contentItem?.bounce) tile.contentItem.bounce();
                         root.newWindow(root.appFor(panel.selected));
                     }
@@ -1590,7 +1742,7 @@ Item {
                     title: "Recent documents"
                     padding: 7
                     width: Math.min(292, panel.screen.width - 12)
-                    background: GlassSurface { radius: 12; ink: root.ink; background: root.background; glass: root.panelGlass; glassOpacity: root.glassOpacity }
+                    background: GlassSurface { radius: 12; ink: root.ink; background: root.background; glass: root.panelGlass; glassOpacity: root.panelGlassFill }
                     enabled: panel.documents.length > 0
                     Instantiator {
                         model: panel.documents
@@ -1854,6 +2006,8 @@ Item {
                 glassOutline: root.glassOutline
                 glassOpacity: root.glassOpacity
                 glassTransparency: root.glassTransparency
+                panelGlassTransparency: root.panelGlassTransparency
+                blurAvailable: !!root.state.visuals?.blur
                 dockRounding: root.dockRounding
                 dockExtraThickness: root.dockExtraThickness
                 color: root.background

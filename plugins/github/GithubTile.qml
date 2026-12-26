@@ -19,6 +19,7 @@ ToolButton {
     required property int edge
     required property bool vertical
     required property bool leftEdge
+    property bool topEdge: false
     required property int maxPanelWidth
     required property int maxPanelHeight
     required property var activity
@@ -27,7 +28,7 @@ ToolButton {
     required property color ink
     required property color surface
     property bool glass: false
-    property real glassOpacity: 0.5
+    property real glassOpacity: 0.72
     property real panelRadius: 12
     property var pushSuggestions: []
     property var pendingRows: []
@@ -66,6 +67,7 @@ ToolButton {
         raised: tile.raisedFill
         vertical: tile.vertical
         leftEdge: tile.leftEdge
+        topEdge: tile.topEdge
     }
     contentItem: RowLayout {
         spacing: 7
@@ -109,12 +111,12 @@ ToolButton {
         grabFocus: true
         color: "transparent"
         anchor.item: tile
-        anchor.edges: tile.vertical ? (tile.leftEdge ? Edges.Right : Edges.Left) : Edges.Top
+        anchor.edges: tile.vertical ? (tile.leftEdge ? Edges.Right : Edges.Left) : tile.topEdge ? Edges.Bottom : Edges.Top
         anchor.gravity: anchor.edges
         property string tab: "reviews"
         readonly property var group: tile.activity[tab]
         readonly property bool mine: tab === "authored"
-        readonly property bool prs: mine || tab === "reviews"
+        readonly property bool prs: mine || tab === "reviews" || tab === "hidden"
         readonly property string webUrl: tab === "inbox" ? "https://github.com/notifications"
             : tab === "issues" ? "https://github.com/issues?q=" + encodeURIComponent(group?.search || "is:open assignee:@me")
             : "https://github.com/pulls?q=" + encodeURIComponent((tile.activity.search || "is:pr is:open") + (mine ? " author:@me" : " review-requested:@me"))
@@ -196,7 +198,8 @@ ToolButton {
                     const tabs = [
                         {id: "reviews", label: "Reviews", count: tile.activity.reviews?.count ?? "…"},
                         {id: "authored", label: "My PRs", count: tile.activity.authored?.count ?? "…"},
-                        {id: "issues", label: "Issues", count: tile.activity.issues?.count ?? "…"}
+                        {id: "issues", label: "Issues", count: tile.activity.issues?.count ?? "…"},
+                        {id: "hidden", label: "Hidden", count: tile.activity.hidden?.count ?? 0}
                     ]
                     if (tile.inboxEnabled)
                         tabs.unshift({id: "inbox", label: "Inbox", count: tile.activity.inbox?.error ? "!" : tile.activity.inbox?.count ?? "…"})
@@ -248,12 +251,10 @@ ToolButton {
                 clip: true
                 model: {
                     const query = filter.text.trim().toLowerCase()
-                    const pending = new Set(tile.pendingRows.map(pr => pr.id))
-                    const rank = pr => tile.prioritize && Priority.failed(pr) ? 0 : pending.has(pr.id) ? 1 : 2
                     const rows = (popup.group?.rows || []).filter(item => !query ||
                         [item.repo, item.reason, item.title, item.number, item.head, ...(item.labels || [])]
                             .join(" ").toLowerCase().includes(query))
-                    return popup.mine ? rows.sort((a,b) => rank(a) - rank(b)) : rows
+                    return popup.mine ? Priority.sortAuthored(rows, tile.service.newestFirst, tile.prioritize, tile.pendingRows) : rows
                 }
                 ScrollBar.vertical: ScrollBar {}
                 delegate: ToolButton {
@@ -267,6 +268,10 @@ ToolButton {
                     }
                     id: row
                     function openDetails() {
+                        if (modelData.savedOnly) {
+                            Qt.openUrlExternally(modelData.url)
+                            return
+                        }
                         tools.show(popup.prs ? "pr" : popup.tab === "issues" ? "issue" : "notification", modelData)
                     }
                     TapHandler {
@@ -275,21 +280,32 @@ ToolButton {
                     }
                     Keys.onMenuPressed: openDetails()
                     Accessible.name: modelData.title + ", " + modelData.repo
-                    ToolTip.visible: (hovered || visualFocus) && !tools.page && !moreButton.hovered
+                    ToolTip.visible: (hovered || visualFocus) && !tools.page && !moreButton.hovered && !hideButton.hovered
                     ToolTip.text: [modelData.title, summary.branch, summary.review].filter(Boolean).join("\n").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
                     ToolTip.delay: 750
                     padding: 8
                     verticalPadding: popup.prs ? 12 : 8
-                    rightPadding: 42
+                    rightPadding: popup.prs ? 74 : 42
+                    IconButton {
+                        id: hideButton
+                        visible: popup.prs
+                        anchors.right: moreButton.left
+                        anchors.rightMargin: 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        ink: tile.ink
+                        glyph: popup.tab === "hidden" ? "eye" : "eye-off"
+                        tip: popup.tab === "hidden" ? "Restore PR" : "Hide PR"
+                        onClicked: tile.service.toggleHidden(row.modelData)
+                    }
                     IconButton {
                         anchors.right: parent.right
                         anchors.rightMargin: 5
                         anchors.verticalCenter: parent.verticalCenter
                         id: moreButton
-                        glyph: "more"
+                        glyph: row.modelData.savedOnly ? "external" : "more"
                         ink: tile.ink
                         tone: tile.accent
-                        tip: "More actions"
+                        tip: row.modelData.savedOnly ? "Open on GitHub" : "More actions"
                         onClicked: row.openDetails()
                     }
                     background: Rectangle {
@@ -354,6 +370,7 @@ ToolButton {
                     visible: !list.count && tile.activity.total !== undefined
                     text: filter.text ? "No matching items." : popup.group?.error || ({
                         inbox: popup.group?.limited ? "No matches in the latest 100 notifications." : "No unread notifications.",
+                        hidden: "Use the crossed-out eye on a PR to hide it here.",
                         reviews: "Nobody is waiting on your review.",
                         authored: "You have no open pull requests.",
                         issues: "No open issues assigned to you."
@@ -364,11 +381,24 @@ ToolButton {
             RowLayout {
                 visible: !tools.page
                 Layout.fillWidth: true
+                SegmentedTabs {
+                    visible: popup.mine
+                    enabled: !!tile.activity.login
+                    ink: tile.ink
+                    tone: tile.tone
+                    current: tile.service.newestFirst ? "newest" : "priority"
+                    model: [{id:"priority", label:"Priority"}, {id:"newest", label:"Newest first"}]
+                    onPicked: id => {
+                        tile.service.setNewestFirst(id === "newest")
+                        list.positionViewAtBeginning()
+                    }
+                }
                 Label {
                     Layout.fillWidth: true
                     text: popup.group?.count > list.count ? "Showing " + list.count + " of " + popup.group.count
                         : popup.tab === "inbox" ? (popup.group?.limited ? "Latest 100 before filtering" : "Unread notifications")
-                        : popup.tab === "issues" ? "Assigned to you" : popup.mine ? "Your open pull requests" : "Review requested"
+                        : popup.tab === "hidden" ? "Hidden on this device · Select the eye to restore"
+                        : popup.tab === "issues" ? "Assigned to you" : popup.mine ? "" : "Review requested"
                     elide: Text.ElideRight
                     color: tile.muted
                     font.pixelSize: 12
@@ -377,6 +407,7 @@ ToolButton {
                     ink: tile.ink
                     tone: tile.accent
                     glyph: "external"
+                    visible: popup.tab !== "hidden"
                     label: "View on GitHub"
                     onClicked: Qt.openUrlExternally(popup.webUrl)
                 }

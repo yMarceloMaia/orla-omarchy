@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "orla.project-commands",
   "name": "Project Commands",
+  "description": "Start your projects' commands and follow their output.",
   "widget": "Widget.qml",
   "service": "Service.qml",
   "setting": "plugin.orla.project-commands.enabled",

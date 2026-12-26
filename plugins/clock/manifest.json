@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "orla.clock",
   "name": "Clock & Calendar",
+  "description": "The time, with a calendar and national holidays.",
   "widget": "Widget.qml",
   "setting": "plugin.orla.clock.enabled",
   "defaultEnabled": false,

@@ -5,6 +5,7 @@ Canvas {
 
     required property bool vertical
     required property bool leftEdge
+    property bool topEdge: false
     required property color rearColor
     required property color frontColor
     required property color edgeColor
@@ -25,6 +26,7 @@ Canvas {
     onRaisedEdgeChanged: requestPaint()
     onVerticalChanged: requestPaint()
     onLeftEdgeChanged: requestPaint()
+    onTopEdgeChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
     onVisibleChanged: if (visible)
@@ -43,6 +45,8 @@ Canvas {
                 ctx.transform(0, 1, -1, 0, width, 0);
             else
                 ctx.transform(0, -1, 1, 0, 0, height);
+        } else if (topEdge) {
+            ctx.transform(1, 0, 0, -1, 0, height);
         }
 
         const inset = Math.min(25, length * 0.09);

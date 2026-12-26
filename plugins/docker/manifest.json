@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "orla.docker",
   "name": "Docker Manager",
+  "description": "Containers, with their logs and resource use.",
   "widget": "Widget.qml",
   "service": "Service.qml",
   "setting": "plugin.orla.docker.enabled",

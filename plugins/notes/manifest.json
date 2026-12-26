@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "orla.notes",
   "name": "Quick Notes",
+  "description": "Jot things down and pin what matters.",
   "widget": "Widget.qml",
   "service": "Service.qml",
   "setting": "plugin.orla.notes.enabled",

@@ -27,12 +27,13 @@ ToolButton {
     required property int edge
     required property bool vertical
     required property bool leftEdge
+    property bool topEdge: false
     required property bool busy
     required property var accounts
     required property color ink
     required property color surface
     property bool glass: false
-    property real glassOpacity: 0.5
+    property real glassOpacity: 0.72
     property real panelRadius: 14
     signal refresh()
     readonly property bool opened: details.visible
@@ -63,6 +64,7 @@ ToolButton {
             tone: tile.compact ? "#fff9f1" : tile.tint(0)
             vertical: tile.vertical
             leftEdge: tile.leftEdge
+            topEdge: tile.topEdge
         }
         Gradient {
             id: accountFill
@@ -172,7 +174,7 @@ ToolButton {
         grabFocus: true
         color: "transparent"
         anchor.item: tile
-        anchor.edges: tile.vertical ? (tile.leftEdge ? Edges.Right : Edges.Left) : Edges.Top
+        anchor.edges: tile.vertical ? (tile.leftEdge ? Edges.Right : Edges.Left) : tile.topEdge ? Edges.Bottom : Edges.Top
         anchor.gravity: anchor.edges
         implicitWidth: 372
         implicitHeight: body.implicitHeight + 36

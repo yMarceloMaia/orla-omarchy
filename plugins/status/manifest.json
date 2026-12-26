@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "orla.status",
   "name": "Status Center",
+  "description": "Omarchy's bar controls in one panel, such as sound and network.",
   "widget": "Widget.qml",
   "service": "Service.qml",
   "setting": "plugin.orla.status.enabled",

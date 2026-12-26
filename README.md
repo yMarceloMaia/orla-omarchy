@@ -82,8 +82,9 @@ ORLA="$HOME/.config/omarchy/plugins/marcelomaia.orla/orla"
 
 ## Layouts
 
-Choose **Appearance → Layout**. The live preview shows your changes.
-All six layouts work on the left, bottom and right edges.
+Open **Dock settings → Layout**. The preview stays in view and shows your changes.
+All seven layouts work on the left, top, bottom and right edges. At the top, the dock
+sits below the system bar while that is visible.
 
 ### Bar
 
@@ -96,6 +97,14 @@ A floating background wraps the icons. Adjust the corners or extend it across th
 Icons sit directly on the wallpaper, with individual controls for widgets.
 
 ![Orla running in the Islands layout](docs/layouts/islands.png)
+
+### Segments
+
+The apps share one capsule and the widgets another, with a gap between them.
+All finishes, corner rounding and **Depth effect** apply. Widgets drop their own
+background until you hover over or open them. **Raised 3D** keeps it.
+
+![Orla running in the Segments layout](docs/layouts/segments.png)
 
 ### 3D Shelf
 
@@ -123,8 +132,9 @@ Matches the system bar’s thickness, with a 22 px minimum. Monochrome widget ic
 
 ### Appearance options
 
-**Bar**, **3D Shelf** and **Notch** support Classic, Glass, Paper and Neon.
-For Glass, adjust transparency under **Appearance**. Background blur depends
+**Bar**, **Segments**, **3D Shelf** and **Notch** support Classic, Glass, Paper and Neon.
+For Glass, adjust **Transparency** under **Appearance**. Turn off **Panels follow
+the dock's glass** to set **Panel transparency** separately, from solid (0%) up. Background blur depends
 on the compositor. Bar and 3D Shelf also support **Fill screen edge**.
 
 In **Slim**, choose **Line**, **Dot** or **Pill** under **Window indicator**.
@@ -145,8 +155,8 @@ highlight. Counts and alerts can remain until the underlying state changes.
 | Drop files onto an app | Open them if the app accepts the file types. An outline indicates support. |
 | Drag the divider away from the screen edge | Enlarge the icons. Drag toward the edge to shrink them. Slim follows the system bar size instead. |
 
-Use **Windows** to control auto-hide, recently closed apps and minimized
-windows. **Folders** adds quick-access stacks. On narrow displays, Orla
+Use **Behavior** to control auto-hide, animations, recently closed apps and
+minimized windows. **Folders** adds quick-access stacks. On narrow displays, Orla
 compacts widgets and places overflow items under **+N**. A fullscreen window
 hides the dock on its monitor.
 
@@ -162,31 +172,46 @@ To assign a free shortcut, add a binding to `~/.config/hypr/bindings.lua`.
 o.rebind("SUPER + ALT + D", "Orla window overview", "~/.config/omarchy/plugins/marcelomaia.orla/orla overview")
 ```
 
-Orla keeps minimized windows open in a special workspace. Use **Windows →
-Restore all minimized windows** or run `"$ORLA" recover`. For manual access,
+Orla keeps minimized windows open in a special workspace. Use **Behavior →
+Lost a window? → Restore all** or run `"$ORLA" recover`. For manual access,
 `"$ORLA" rescue` toggles that workspace.
 
 ## Widgets
 
 Open **Dock settings → Widgets**. A fresh installation enables **File Tray**
-and **Media Player**. The other twelve widgets are optional.
+and **Media Player**. The other thirteen widgets are optional.
 
 | Widget | What it does |
 | --- | --- |
 | File Tray | Drop local files here, then drag them to another app. Removing a reference leaves the file intact. The tray clears on reload. |
 | Media Player | Control an MPRIS player. Right-click to switch to icon mode, then hover or click to reveal controls. |
-| Clock & Calendar | Show local time and browse months. |
+| Clock & Calendar | Show local time and browse months, or the whole year with **Year**. Select a month there to open it. **← / →** move by month or year. |
 | Quick Notes | Write and pin notes. Deleted notes remain recoverable for 30 days. |
 | Reminders | Track tasks and receive timed desktop alerts through `notify-send` while the widget is running. |
-| Status Center | Open compatible Omarchy bar controls in a panel. Bind `omarchy-shell orla-status toggle` to a shortcut if desired. |
+| [Status Center](#status-center) | Open compatible Omarchy bar controls in a panel. Bind `omarchy-shell orla-status toggle` to a shortcut if desired. |
 | System Monitor | Inspect CPU, RAM, swap and available temperature sensors. Python works out of the box. [Rust is optional](#optional-rust-sampler). |
 | [GitHub Activity](#github-activity) | Track contributions, unread notifications, reviews, PRs and assigned issues. |
 | [ClickUp](#clickup) | Browse assigned open tasks and subtasks, search them or open the workspace inbox. |
 | [Claude and Codex Usage](#claude-and-codex-usage) | Check usage limits for locally signed-in CLI accounts. |
 | [Docker Manager](#docker-manager) | Inspect containers, Compose groups, resource use, ports, logs and health checks. |
+| [HTTP Client](#http-client) | Send HTTP, GraphQL, WebSocket and SSE requests, organized in workspaces, environments and collections. Right-click to switch to icon mode. |
 | [VPN Manager](#vpn-manager) | Connect to OpenVPN 3 profiles and inspect connection status. |
 | [Project Commands](projects/README.md) | Run trusted project commands, follow logs and inspect ports. |
 | [Project Resources](projects/README.md) | Track processes, CPU, memory and disk activity by project. |
+
+### Status Center
+
+Each card is a live widget from Omarchy's bar, with its current state under the
+name when the widget reports one. Click a card to use it, and right-click for the
+widget's own secondary action, as on the bar. The scroll wheel acts on the icon.
+
+- **Quick toggles** has a card for each of the bar's hover-only icons: screen recording, reminders,
+  night light, do not disturb and stay awake. Each says whether it is on.
+- Type to search by name, state or description. **Enter** opens the first result.
+- Arrow keys move between cards, **Enter** presses and **Shift+Enter** right-clicks.
+- The star on a card pins it to the top. Use the pencil to pin and hide widgets.
+  Hidden widgets do not run in this panel.
+- Widgets with nothing to show, such as an unplugged device, stay out until they do.
 
 ### GitHub Activity
 
@@ -202,11 +227,17 @@ panel without acknowledging its comments.
   Disable Inbox in widget settings to skip the notification request.
 - **Reviews** shows up to 20 open PRs awaiting your review.
 - **My PRs** shows your open PRs with review decisions, drafts, conflicts,
-  checks and change size. **New PR** opens a separate list of recently
+  checks and change size. Choose **Priority** (default) or **Newest first**
+  by creation date in the footer. Orla remembers the choice per account.
+  **New PR** opens a separate list of recently
   pushed branches without a pull request. Open **…** for branch and URL copying, branch
   workflows and previews of unresolved discussions in the first 50 threads.
   Filter multiple conversations by file, author or preview text, or hide
   outdated threads. Select a preview to open the conversation on GitHub.
+- **Hidden** stores PR links locally for your GitHub account. Select the
+  crossed-out eye in **My PRs** or **Reviews** to hide a PR and mute its
+  PR alerts. Inbox notifications stay separate. Select the eye in **Hidden**
+  to restore it. PRs outside the current lists remain available as saved links.
 - **Issues** shows up to 25 open issues assigned to you. Choose **New issue**
   and select a repository or enter `owner/repository`. Use **…** to comment
   on or close an assigned issue.
@@ -310,6 +341,51 @@ To see containers directly in Orla, select a Docker context your user can alread
 A rootless Docker context is one option. Orla never changes socket permissions
 or group membership.
 
+### HTTP Client
+
+Type a URL in the compact panel and press **Enter**, or paste a cURL command.
+**Ctrl+Shift+E** switches to the expanded mode with collections, history,
+tabs and a resizable response. To open it from anywhere, bind
+`omarchy-shell orla-http toggle` to a shortcut.
+
+The engine is written in Rust and builds itself once when you enable the
+widget, and again after updates. This needs `rust` and a connection to
+crates.io the first time (`sudo pacman -S rust`). The build lives in
+`~/.cache/orla/http-engine`. WebSocket needs libcurl 8.11. Scripts need
+`quickjs-ng` and `bubblewrap`, file dialogs need Zenity, and the system
+keyring needs `secret-tool`.
+
+- **Inheritance** goes from workspace to environment, collection, folder and
+  request. The closest value wins, for the base URL, variables, headers,
+  authentication and settings. Write variables as `{{name}}`. Generated ones
+  are `{{$guid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}` and `{{$randomInt}}`.
+- **Login tokens**: under **Tests → Save from the response**, save a JSON path
+  such as `data.token` to a variable and use it as `{{accessToken}}`. You can
+  also right-click a line of a JSON response.
+- **Protect** on an environment asks before POST, PUT, PATCH, DELETE, CONNECT
+  and GraphQL mutations. New workspaces have it on for Production.
+- **Import** reads cURL, Postman 2.x, Insomnia 4 and 5, OpenAPI 3.0 and 3.1,
+  and Orla exports, from a file, pasted text or an address. cURL commands are
+  parsed and never run. Imported scripts stay off until you turn them on.
+- **Export** writes Orla or Postman 2.1 files, without credentials unless you
+  ask for them.
+- **Scripts** use a subset of Postman's `pm` API: variables, `pm.request`,
+  `pm.response`, `pm.test` and `pm.expect`. They have no network or file access.
+- HTML previews show text and structure only, and load nothing.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+Enter / Ctrl+. | Send / stop |
+| Ctrl+L, Ctrl+K, F6 | Go to the URL, the request search, the next pane |
+| Ctrl+T, Ctrl+W, Ctrl+Tab | New, close and next tab |
+| Alt+1 … Alt+7 | Sections of the request |
+| Ctrl+S, Ctrl+I, Ctrl+E | Save, import, next environment |
+| Ctrl+F, Ctrl+Shift+F | Find, format the body |
+
+Each request runs in its own process, which ends with the response. Closing
+the panel ends WebSocket, SSE and collection runs. A plain request finishes
+within its timeout.
+
 ### VPN Manager
 
 Install [OpenVPN 3 Linux](https://github.com/OpenVPN/openvpn3-linux).
@@ -338,6 +414,7 @@ notifications may also be visible during screen sharing.
 | Quick Notes and Reminders | Local JSON files in `$XDG_STATE_HOME/orla/`, normally `~/.local/state/orla/`. They contain plain text. |
 | ClickUp | The token is stored in a private **plain-text** file, `clickup-token`, beside `clickup-workspace` under `$XDG_CONFIG_HOME/orla/` (normally `~/.config/orla/`). The token authenticates requests to ClickUp. |
 | GitHub | The active `gh` account determines repository access. Favorites and comment acknowledgments are stored per account in Quickshell state. Explicit issue, notification and workflow actions update GitHub. |
+| HTTP Client | Workspaces, history and cookies live under `$XDG_STATE_HOME/orla/http/`, readable only by you. Credentials go to the system keyring, or to `secrets.json` there without one. Text you write in request bodies and URLs is stored as typed, so use `{{variables}}` for passwords. The latest 40 response bodies stay in `~/.cache/orla/http/`. |
 | VPN | Profile names and paths live in `~/.config/orla/vpn.json`. Optional saved logins use the system keyring. |
 | Projects | The registry and run history live under `$XDG_STATE_HOME/orla/projects/`. Commands run as your user in transient systemd units. Review scripts before running them. |
 
@@ -395,7 +472,7 @@ or CLI symlinks you created for Orla.
   restores the bar if Orla hid it in 1.1.0 or later. If the bar was already
   hidden before the update, run `omarchy toggle bar off` to show it.
 - **Dock hidden** — Move the pointer to the configured edge and leave
-  fullscreen mode. Check **Windows → Auto-hide the dock**.
+  fullscreen mode. Check **Behavior → Auto-hide the dock**.
 - **Missing widget** — Enable it in **Widgets** and check that its CLI tools
   are available to the Omarchy shell. Try **Refresh** after signing in.
 - **Settings or layout changes missing** — Run `omarchy-shell shell reloadPlugins`.
@@ -416,6 +493,8 @@ Orla listens for Hyprland events and uses the local request socket for
 read-only queries, falling back to `hyprctl`. `"$ORLA" watch` emits complete
 snapshots. With `--delta`, the first snapshot is complete and later updates
 replace only the listed top-level fields, including empty arrays and nulls.
+The dock adds `--commands` and sends its own requests to that process as JSON
+lists on stdin, which avoids starting Python for every click.
 
 ### Optional Rust sampler
 
@@ -430,6 +509,17 @@ omarchy-shell shell reloadPlugins
 
 The executable is ignored by Git. Move it out of the checkout and reload to
 return to Python. Both samplers use a two-second interval.
+
+### HTTP Client engine
+
+The crate is in `plugins/http/engine`. It reads one JSON job from stdin and
+writes JSON events to stdout, so it can be tried without the interface.
+`python3 -m unittest tests.test_http_client` builds it and tests it against a
+local server.
+
+```bash
+echo '{"action":"import","text":"curl https://example.com"}' | ~/.cache/orla/http-engine/release/orla-http
+```
 
 ### Experimental compositor transitions
 

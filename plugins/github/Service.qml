@@ -14,7 +14,7 @@ Item {
     property bool refreshQueued: false
     function reloadFilters() {
         if (!initialized) return;
-        githubData = {};
+        rawActivity = {};
         pushSuggestions = [];
         pushCandidates = [];
         githubBaseline = null;
@@ -50,13 +50,40 @@ Item {
         pushCheck.command = ["python3", pushHelper, "suggest", excludedOrg, JSON.stringify(pushCandidates)];
         pushCheck.running = true;
     }
-    property var githubData: ({})
+    property var rawActivity: ({})
+    readonly property var hiddenByAccount: {
+        try { return JSON.parse(commentState.hiddenPRs) || {}; }
+        catch (_) { return {}; }
+    }
+    readonly property var hiddenPRs: Array.isArray(hiddenByAccount[rawActivity.login]) ? hiddenByAccount[rawActivity.login] : []
+    readonly property var githubData: Priority.partition(rawActivity, hiddenPRs, excludedOrg)
+    function toggleHidden(pr) {
+        if (!rawActivity.login || !pr.id) return;
+        const next = Object.assign({}, hiddenByAccount);
+        next[rawActivity.login] = Priority.toggleHidden(hiddenPRs, pr);
+        commentState.hiddenPRs = JSON.stringify(next);
+    }
     // Keep acknowledgments local to Orla and separate for each GitHub account.
     Core.Settings {
         id: commentState
         location: "file://" + Quickshell.statePath("orla-github.ini")
         property string saved: "{}"
+        property string newestFirstAccounts: "[]"
+        property string hiddenPRs: "{}"
         property string favorites: "{}"
+    }
+    readonly property var newestAccounts: {
+        try {
+            const accounts = JSON.parse(commentState.newestFirstAccounts);
+            return Array.isArray(accounts) ? accounts : [];
+        } catch (_) { return []; }
+    }
+    readonly property bool newestFirst: newestAccounts.includes(rawActivity.login)
+    function setNewestFirst(enabled) {
+        const login = rawActivity.login;
+        if (!login || enabled === newestFirst) return;
+        commentState.newestFirstAccounts = JSON.stringify(enabled
+            ? newestAccounts.concat(login) : newestAccounts.filter(account => account !== login));
     }
     readonly property var pins: {
         try { return JSON.parse(commentState.favorites) || {}; }
@@ -97,11 +124,13 @@ Item {
         const previous = githubBaseline;
         const watching = host.cfg.githubAlerts !== false;
         const current = result.alerts;
+        const visible = Priority.partition(result, hiddenPRs, excludedOrg);
+        const muted = new Set(visible.hidden.rows.map(pr => pr.url));
         if (previous && previous.login === result.login) {
             if (host.cfg["plugin.orla.github.config.checks"])
-                notifyNew(previous.authored.rows.filter(Priority.failed), result.authored.rows.filter(Priority.failed), "PRs needing attention");
+                notifyNew(previous.authored.rows.filter(Priority.failed), visible.authored.rows.filter(Priority.failed), "PRs needing attention");
             if (host.cfg["plugin.orla.github.config.reviews"])
-                notifyNew(previous.reviews.rows, result.reviews.rows, "New review requests");
+                notifyNew(previous.reviews.rows, visible.reviews.rows, "New review requests");
             if (host.cfg["plugin.orla.github.config.mentions"] && previous.inbox && !previous.inbox.error && result.inbox && !result.inbox.error) {
                 const mentions = group => group.rows.filter(row => ["Mention", "Team mention"].includes(row.reason));
                 notifyNew(mentions(previous.inbox), mentions(result.inbox), "New mentions");
@@ -117,13 +146,13 @@ Item {
                 if (pr.merge === "CONFLICTING" && old?.merge !== "CONFLICTING")
                     messages.push("Merge conflict");
                 if (pr.merge === "UNKNOWN" && old) pr.merge = old.merge;
-                if (messages.length)
+                if (messages.length && !muted.has(url))
                     Quickshell.execDetached(["notify-send", "--app-name=Orla", "--", pr.repo + " #" + pr.number, messages.join(" · ")]);
             }
         }
         githubBaseline = result;
         githubSince = Date.now();
-        githubData = result;
+        rawActivity = result;
     }
     readonly property bool githubWatching: host.cfg.githubAlerts !== false || !!host.cfg["plugin.orla.github.config.checks"]
         || !!host.cfg["plugin.orla.github.config.reviews"] || !!host.cfg["plugin.orla.github.config.mentions"]
@@ -175,7 +204,8 @@ Item {
         }
     }
     Timer {
-        interval: 15000
+        // Opening the panel scans at once; this only keeps the badge on the dock fresh.
+        interval: 60000
         running: true
         repeat: true
         triggeredOnStart: true

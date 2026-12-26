@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "orla.project-monitor",
   "name": "Project Resources",
+  "description": "CPU, memory and disk used by each project.",
   "widget": "Widget.qml",
   "service": "Service.qml",
   "setting": "plugin.orla.project-monitor.enabled",

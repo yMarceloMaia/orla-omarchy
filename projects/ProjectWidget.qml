@@ -81,6 +81,7 @@ ToolButton {
         raised: tile.host.cfg.tileFill === "raised"
         vertical: tile.host.vertical
         leftEdge: tile.host.leftEdge
+        topEdge: tile.host.topEdge === true
     }
     onClicked: panel.visible = !panel.visible
     TapHandler {
@@ -806,13 +807,13 @@ ToolButton {
         }
         anchors.left: !tile.host.vertical || tile.host.leftEdge
         anchors.right: tile.host.vertical && !tile.host.leftEdge
-        anchors.bottom: !tile.host.vertical
-        anchors.top: tile.host.vertical
+        anchors.bottom: !tile.host.vertical && !tile.host.topEdge
+        anchors.top: tile.host.vertical || tile.host.topEdge
         readonly property point tileCenter: visible && dock ? tile.mapToItem(dock.contentItem, tile.width / 2, tile.height / 2) : Qt.point(0, 0)
         margins.left: tile.host.vertical ? tile.host.extent : Math.max(0, Math.min(tile.host.screenWidth - width, (tile.host.screenWidth - (dock?.width ?? 0)) / 2 + tileCenter.x - width / 2))
         margins.right: tile.host.vertical ? tile.host.extent : 0
-        margins.bottom: tile.host.vertical ? 0 : tile.host.extent
-        margins.top: tile.host.vertical ? Math.max(0, Math.min(tile.host.screenHeight - height, (tile.host.screenHeight - (dock?.height ?? 0)) / 2 + tileCenter.y - height / 2)) : 0
+        margins.bottom: tile.host.vertical || tile.host.topEdge ? 0 : tile.host.extent
+        margins.top: tile.host.vertical ? Math.max(0, Math.min(tile.host.screenHeight - height, (tile.host.screenHeight - (dock?.height ?? 0)) / 2 + tileCenter.y - height / 2)) : tile.host.topEdge ? tile.host.extent : 0
         implicitWidth: Math.min(724, tile.host.screenWidth - 16)
         implicitHeight: Math.min(!mode && !project && tab === "main" && !logRun ? Math.min(620, header.implicitHeight + overview.implicitHeight + (tile.monitor ? 64 : 110) + (ProjectHub.error ? errorLabel.implicitHeight + 10 : 0)) : 620, tile.host.screenHeight - tile.host.extent - 16)
         color: "transparent"
@@ -1028,7 +1029,7 @@ ToolButton {
             ink: tile.host.ink
             background: tile.host.background
             glass: !!tile.host.glass
-            glassOpacity: tile.host.glassOpacity ?? 0.5
+            glassOpacity: tile.host.glassOpacity ?? 0.72
         }
         ColumnLayout {
             anchors.fill: parent

@@ -23,6 +23,19 @@ Canvas {
         c.lineJoin = "round";
         c.beginPath();
         switch (name) {
+        case "eye":
+        case "eye-off":
+            c.moveTo(1, 8);
+            c.bezierCurveTo(5, 1.5, 11, 1.5, 15, 8);
+            c.bezierCurveTo(11, 14.5, 5, 14.5, 1, 8);
+            c.moveTo(10, 8);
+            c.arc(8, 8, 2, 0, 2 * Math.PI);
+            if (name === "eye-off") {
+                c.moveTo(2, 2);
+                c.lineTo(14, 14);
+            }
+            c.stroke();
+            return;
         case "play":
             c.moveTo(5, 3.2);
             c.lineTo(12.6, 8);
@@ -178,6 +191,26 @@ Canvas {
             c.lineTo(10.6, 4.4);
             c.stroke();
             return;
+        case "dock":
+            c.roundedRect(1.8, 2.6, 12.4, 10.8, 2, 2);
+            c.moveTo(5, 10.6);
+            c.lineTo(11, 10.6);
+            c.stroke();
+            return;
+        case "drop":
+            c.moveTo(8, 1.8);
+            c.bezierCurveTo(10.6, 5, 12.6, 7.2, 12.6, 9.8);
+            c.bezierCurveTo(12.6, 12.4, 10.6, 14.2, 8, 14.2);
+            c.bezierCurveTo(5.4, 14.2, 3.4, 12.4, 3.4, 9.8);
+            c.bezierCurveTo(3.4, 7.2, 5.4, 5, 8, 1.8);
+            c.stroke();
+            return;
+        case "grid":
+            for (const x of [2.6, 9])
+                for (const y of [2.6, 9])
+                    c.roundedRect(x, y, 4.4, 4.4, 1.2, 1.2);
+            c.stroke();
+            return;
         case "check":
             c.moveTo(3.4, 8.4);
             c.lineTo(6.6, 11.4);
@@ -237,6 +270,44 @@ Canvas {
             c.lineTo(4.6, 10.4);
             c.lineTo(3, 10.4);
             c.closePath();
+            c.stroke();
+            return;
+        case "download":
+        case "upload": {
+            const down = name === "download";
+            c.moveTo(8, 2.4);
+            c.lineTo(8, 9.8);
+            c.moveTo(4.8, down ? 6.8 : 5.4);
+            c.lineTo(8, down ? 10 : 2.2);
+            c.lineTo(11.2, down ? 6.8 : 5.4);
+            c.moveTo(2.8, 10.6);
+            c.lineTo(2.8, 13.4);
+            c.lineTo(13.2, 13.4);
+            c.lineTo(13.2, 10.6);
+            c.stroke();
+            return;
+        }
+        case "save":
+            c.moveTo(4, 2.6);
+            c.lineTo(12, 2.6);
+            c.lineTo(12, 13.4);
+            c.lineTo(8, 10.2);
+            c.lineTo(4, 13.4);
+            c.closePath();
+            c.stroke();
+            return;
+        case "compare":
+            c.roundedRect(2.2, 3, 4.6, 10, 1.2, 1.2);
+            c.roundedRect(9.2, 3, 4.6, 10, 1.2, 1.2);
+            c.stroke();
+            return;
+        case "globe":
+            c.arc(8, 8, 5.8, 0, Math.PI * 2);
+            c.moveTo(2.2, 8);
+            c.lineTo(13.8, 8);
+            c.moveTo(8, 2.2);
+            c.bezierCurveTo(4.4, 5.4, 4.4, 10.6, 8, 13.8);
+            c.bezierCurveTo(11.6, 10.6, 11.6, 5.4, 8, 2.2);
             c.stroke();
             return;
         case "close":

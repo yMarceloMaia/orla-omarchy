@@ -414,7 +414,7 @@ ColumnLayout {
                         + " " + tools.monthDetail.day + "  (" + tools.monthDetail.peak + ")"
             }
             RowLayout {
-                Info { text: "Contributions by type"; color: tools.ink; font.weight: Font.DemiBold }
+                Info { text: !tools.annual && !tools.monthDetail?.types ? "Breakdown unavailable" : "Contributions by type"; color: tools.ink; font.weight: Font.DemiBold }
                 Info {
                     text: (tools.annual ? "Year to date" : Qt.locale().monthName(tools.monthIndex)) + "   " + tools.periodTotal
                     horizontalAlignment: Text.AlignRight
@@ -423,7 +423,7 @@ ColumnLayout {
                 }
             }
             Repeater {
-                model: [["Commits","Commit"],["Pull requests","PullRequest"],["PR reviews","PullRequestReview"],["Issues","Issue"],
+                model: !tools.annual && !tools.monthDetail?.types ? [] : [["Commits","Commit"],["Pull requests","PullRequest"],["PR reviews","PullRequestReview"],["Issues","Issue"],
                         ["Repos created","Repository"],["Restricted","Restricted"]]
                         .concat(tools.typeCounts.Other ? [["Other","Other"]] : [])
                 RowLayout {

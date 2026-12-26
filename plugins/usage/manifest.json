@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "orla.usage",
   "name": "Claude and Codex Usage",
+  "description": "How much of your Claude and Codex limits is left.",
   "widget": "Widget.qml",
   "setting": "usageWidget",
   "defaultEnabled": false,

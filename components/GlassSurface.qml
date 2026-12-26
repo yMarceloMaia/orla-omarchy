@@ -7,9 +7,8 @@ Rectangle {
     required property color ink
     required property color background
     property bool glass: false
-    property real glassOpacity: 0.5
-    // Panels hold text, so they stay a little more solid than the dock.
-    readonly property real fill: glass ? Math.min(0.94, Math.max(0.55, glassOpacity + 0.22)) : 1
+    property real glassOpacity: 0.72
+    readonly property real fill: glass ? glassOpacity : 1
     readonly property bool light: background.hslLightness > 0.5
     color: Qt.alpha(background, fill)
     border.color: glass ? Qt.alpha(light ? ink : "white", light ? 0.22 : 0.2) : Qt.alpha(ink, 0.2)

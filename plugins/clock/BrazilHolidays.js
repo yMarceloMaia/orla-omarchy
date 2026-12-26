@@ -36,3 +36,10 @@ function forMonth(year, month) {
         holidays.push({ day: friday.getDate(), name: "Paixão de Cristo" });
     return holidays.sort((a, b) => a.day - b.day);
 }
+
+function forYear(year) {
+    let holidays = [];
+    for (let month = 0; month < 12; month++)
+        holidays = holidays.concat(forMonth(year, month).map(holiday => ({ month, day: holiday.day, name: holiday.name })));
+    return holidays;
+}

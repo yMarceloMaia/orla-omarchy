@@ -49,6 +49,11 @@ TestCase {
         verify(!state().alert);
     }
 
+    function test_http() {
+        verify(SlimStatus.status("orla.http", {running: true, failed: false}).running);
+        verify(SlimStatus.status("orla.http", {running: false, failed: true}).alert);
+    }
+
     function test_usage() {
         const period = {used: 89};
         const usage = {accounts: [{windows: [period]}]};

@@ -15,7 +15,7 @@ Item {
     readonly property color notice: status.badgeColor || (status.alert ? Commons.Color.bar.active : Commons.Color.bar.text)
     readonly property string glyph: ({
         "orla.clickup": "\uf0ae", "orla.clock": "\uf017", "orla.docker": "\uf308",
-        "orla.github": "\uf09b", "orla.media": "\uf001", "orla.notes": "\uf249",
+        "orla.github": "\uf09b", "orla.http": "\uf0ec", "orla.media": "\uf001", "orla.notes": "\uf249",
         "orla.project-commands": "\uf120", "orla.project-monitor": "\uf108",
         "orla.reminders": "\uf0f3", "orla.status": "\uf1de", "orla.system-monitor": "\uf201",
         "orla.tray": "\uf01c", "orla.usage": "\uf0e4", "orla.vpn": "\uf023"
@@ -41,7 +41,7 @@ Item {
         width: face.host.vertical ? 2 : 8
         height: face.host.vertical ? 8 : 2
         x: face.host.vertical ? (face.host.leftEdge ? -3 : parent.width + 1) : (parent.width - width) / 2
-        y: face.host.vertical ? (parent.height - height) / 2 : parent.height + 1
+        y: face.host.vertical ? (parent.height - height) / 2 : face.host.topEdge ? -3 : parent.height + 1
         color: face.status.pending ? Commons.Color.warning : face.highlight
     }
     Rectangle {
