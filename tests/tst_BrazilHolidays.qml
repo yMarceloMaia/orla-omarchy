@@ -16,4 +16,9 @@ TestCase {
         compare(BrazilHolidays.forYear(2027).filter(entry => entry.month === 10).length, BrazilHolidays.forMonth(2027, 10).length);
         compare(BrazilHolidays.forYear(2026).length, 10);
     }
+
+    function test_isoWeek() {
+        const week = (y, m, d) => BrazilHolidays.isoWeek(new Date(y, m - 1, d));
+        compare([week(2026, 1, 1), week(2026, 12, 26), week(2027, 1, 1), week(2024, 12, 30), week(2021, 1, 3), week(2021, 1, 4)], [1, 52, 53, 1, 53, 1]);
+    }
 }

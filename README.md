@@ -128,6 +128,16 @@ A full-width or full-height strip uses the system bar’s colors and launcher sy
 
 Matches the system bar’s thickness, with a 22 px minimum. Monochrome widget icons open full panels.
 
+Slim can take the place of the system bar. Enable **Clock & Calendar** for the
+bar's own clock, in the format set there. Enable **Status Center** to have
+Omarchy's widgets directly on the dock, in the bar's order and opening from it.
+Its options also hide the system bar.
+
+Slim starts out arranged like that bar: apps and workspaces to the left, the clock in
+the middle and the rest to the right. Drag anything to another place, and the first
+icon to move the apps together. **Layout → Arrangement** resets it or gathers
+everything in the center.
+
 ![Orla running in the Slim layout](docs/layouts/slim.png)
 
 ### Appearance options

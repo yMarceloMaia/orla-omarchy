@@ -31,12 +31,53 @@ ToolButton {
     // Choosing what appears: every widget is listed, with buttons to pin and hide it.
     property bool arranging: false
     readonly property color muted: Qt.alpha(host.ink, 0.66)
+    // In the Slim layout the dock is a bar: Omarchy's widgets sit on it as on their own, and open from it.
+    readonly property bool inline: host.slim === true && !!omarchyShell && host.preference("slimInline", true) === true
+    readonly property bool ownsSlim: inline
+    readonly property var inlineEntries: inline && host.coveredBarWidgets ? Status.inline(omarchyShell?.barConfig?.layout || {}, registry?.widgets, host.coveredBarWidgets, hiddenIds) : []
+    // Each of Omarchy's widgets is a piece of the dock on its own, to be dragged on its own. The toggles are one piece,
+    // as they are one widget on the bar. What is left here is the button that opens the panel.
+    readonly property var slimPieces: {
+        const out = [];
+        for (let index = 0; index < slots.count; index++) {
+            const slot = slots.itemAt(index);
+            if (!slot) continue;
+            const last = out[out.length - 1];
+            if (last?.id === slot.piece) last.size += slot.length;
+            else out.push({id: slot.piece, size: slot.length, tight: true, home: slot.modelData.region});
+        }
+        return out;
+    }
     implicitWidth: host.edge
     implicitHeight: host.edge
-    padding: 5
+    padding: inline ? 0 : 5
+    focusPolicy: inline ? Qt.NoFocus : Qt.StrongFocus
     Accessible.name: "Status center"
-    HoverHandler { cursorShape: Qt.PointingHandCursor }
-    onClicked: panel.visible = !panel.visible
+    HoverHandler { enabled: !tile.inline; cursorShape: Qt.PointingHandCursor }
+    onClicked: if (!inline) panel.visible = !panel.visible
+    // Counted once per dock: the toggles need to know what is on while they are in sight.
+    property bool countedInline: false
+    function countInline(on) {
+        if (countedInline === on || !host.service) return;
+        countedInline = on;
+        host.service.inlines += on ? 1 : -1;
+    }
+    onInlineChanged: {
+        closePopout();
+        countInline(inline);
+    }
+    Component.onCompleted: countInline(inline)
+    Component.onDestruction: countInline(false)
+    // Every copy of a bar widget here, as the bar answers for its own.
+    function widgetsOf(id) {
+        const out = panel.widgetsOf(id);
+        for (let index = 0; index < slots.count; index++) {
+            const slot = slots.itemAt(index);
+            if (slot?.widget && slot.entry.widget === id)
+                out.push(slot.widget);
+        }
+        return out;
+    }
 
     // The widgets' panels open beside the status center, on its side with more room: to them the
     // center's edge is the bar's edge, at this distance from the screen's.
@@ -93,8 +134,96 @@ ToolButton {
         }
     }
 
+    // What the dock shows as a tooltip for the bar widget under the pointer.
+    Item {
+        id: tooltip
+        property Item target: null
+        property string text
+        readonly property bool hovered: !!target && !!text
+        parent: target ?? tile
+        anchors.fill: parent
+        Accessible.name: text
+        function show(item, words) {
+            tile.host.tip(tooltip, false);
+            target = item;
+            text = words;
+            if (hovered) tile.host.tip(tooltip, true);
+        }
+    }
+
+    // Beside the button rather than in it: a button keeps the pointer from what lies outside its own bounds, and these
+    // go all over the dock.
+    Item {
+        parent: tile.parent
+        Repeater {
+            id: slots
+            // Keeps the widgets that stay when others come and go: each has watchers of its own to start.
+            model: ScriptModel {
+                objectProp: "key"
+                values: tile.inlineEntries
+            }
+            BarSlot {
+                id: slot
+                required property var modelData
+                required property int index
+                readonly property string piece: modelData.toggle ? "bar:" + modelData.widget : "bar:" + modelData.id
+                readonly property real length: showing ? (vertical ? height : width) : 0
+                // Past the toggles of the same piece that show before it.
+                readonly property real inset: {
+                    let start = 0;
+                    for (let at = index - 1; at >= 0 && slots.itemAt(at)?.piece === piece; at--) start += slots.itemAt(at).length;
+                    return start;
+                }
+                property var spot: null
+                Component.onCompleted: {
+                    spot = tile.host.slimSpot.createObject(slot, {piece, item: slot});
+                    tile.host.slimGrab.createObject(slot, {piece});
+                }
+                readonly property real along: (spot?.at ?? 0) - tile.host.slimAt + inset
+                x: vertical ? (tile.host.edge - width) / 2 : along
+                y: vertical ? along : (tile.host.edge - height) / 2
+                center: tile
+                entry: modelData
+                position: tile.host.vertical ? (tile.host.leftEdge ? "left" : "right") : tile.host.topEdge ? "top" : "bottom"
+                thickness: tile.host.extent
+                vertical: tile.host.vertical
+                foreground: Commons.Color.bar.text
+                pollInterval: 15000
+                onHinted: (target, text) => tooltip.show(target, text)
+            }
+        }
+    }
+
     contentItem: Item {
+        ToolButton {
+            id: more
+            visible: tile.inline
+            width: tile.host.edge
+            height: tile.host.edge
+            padding: 0
+            hoverEnabled: true
+            Accessible.name: "Status center"
+            onHoveredChanged: tile.host.tip(more, hovered)
+            onClicked: panel.visible = !panel.visible
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            background: Rectangle {
+                radius: 3
+                color: Qt.alpha(Commons.Color.bar.text, more.hovered ? 0.1 : 0)
+                border.width: more.visualFocus ? 1 : 0
+                border.color: Commons.Color.accent
+            }
+            contentItem: Item {
+                LineIcon {
+                    anchors.centerIn: parent
+                    width: 13
+                    height: 13
+                    name: "sliders"
+                    color: panel.visible ? Commons.Color.accent : Commons.Color.bar.text
+                }
+            }
+        }
         LineIcon {
+            visible: !tile.inline
             anchors.centerIn: parent
             width: Math.round(tile.host.edge * 0.42)
             height: width
@@ -103,6 +232,7 @@ ToolButton {
         }
     }
     background: TileFace {
+        visible: !tile.inline
         ink: tile.host.ink
         surface: tile.host.background
         tone: tile.host.accent
@@ -115,20 +245,20 @@ ToolButton {
         topEdge: tile.host.topEdge === true
     }
 
-    Component {
-        id: barApiComponent
+    // Defined here rather than in the slot: it has to work until the slot's widget is gone.
+    readonly property Component barApi: Component {
         PluginBarApi {
+            property var slot: null
             // Widgets lay themselves out by barSize, so that is the bar's real one. Omarchy's panels ask here first how
-            // far from the screen's edge to open: beside this panel, as if it were the bar.
-            function barSizeFor(screenName) { return tile.barThickness; }
+            // far from the screen's edge to open.
+            function barSizeFor(screenName) { return slot?.thickness ?? 0; }
         }
     }
 
     // The shell a bar widget calls into. Orla's own plugin API may not open another plugin's panel
     // (the menu, the audio panel from the microphone, Wi-Fi QR, speed test), so those go through
     // the shell's IPC, which any session command can use; everything else is Orla's API as it is.
-    QtObject {
-        id: widgetShell
+    readonly property QtObject widgetShell: QtObject {
         readonly property var base: tile.omarchyShell
         readonly property var barConfig: base?.barConfig ?? ({})
         readonly property var bar: base?.bar ?? null
@@ -162,11 +292,11 @@ ToolButton {
         property real columnWidth: 180
         property int columns: 3
         property int gap: 8
-        readonly property var registryEntry: tile.registry?.widgets?.[entry.widget] ?? null
         readonly property bool pinned: tile.pinned.includes(entry.id)
         readonly property bool hiddenByUser: tile.hiddenIds.includes(entry.id)
-        // A widget with nothing to show (an indicator that is off, a device that is not plugged in) stays out.
-        readonly property bool showing: !!widget && widget.visible !== false && (widget.implicitWidth ?? 0) > 3
+        readonly property alias widget: holder.widget
+        readonly property alias api: holder.api
+        readonly property alias showing: holder.showing
         readonly property bool listed: (tile.arranging || showing && !hiddenByUser) && Status.matches(entry, live, tile.query)
         readonly property var targets: showing ? tile.buttons(widget, 0, []) : []
         readonly property var target: targets.length === 1 ? targets[0] : null
@@ -176,32 +306,17 @@ ToolButton {
         readonly property string live: entry.toggle ? (target ? Status.state(entry, on, target.tooltipText) : "") : Status.live(targets.map(each => each.tooltipText), entry.name)
         // The tooltip of the icon under the pointer, for widgets with several.
         property string hint: ""
-        property var api: null
         function press(button) {
             if (tile.arranging || !target)
                 return;
             target.triggerPress(button);
-            if (entry.toggle)
-                settle.restart();
-        }
-        // Omarchy tells the bar's own copy when a toggle changes, not this one: ask again after a press. The recorder
-        // and the reminders also change elsewhere; the rest is not polled, since some of those checks are logged.
-        Timer {
-            id: settle
-            interval: 1200
-            onTriggered: widget?.refresh?.()
-        }
-        Timer {
-            running: panel.visible && chip.showing && ["ScreenRecording", "Reminder"].includes(chip.entry.toggle)
-            interval: 3000
-            repeat: true
-            onTriggered: widget.refresh()
+            holder.settle();
         }
         // Collapsed rather than hidden: an item inside a hidden parent reports itself hidden too,
         // and the widget's own visibility is what decides whether it shows.
         clip: true
         opacity: !listed ? 0 : tile.arranging && (hiddenByUser || !showing) ? 0.55 : 1
-        readonly property int span: Status.span(showing ? widget.implicitWidth : 0, columnWidth, gap, columns)
+        readonly property int span: Status.span(showing ? holder.width : 0, columnWidth, gap, columns)
         width: listed ? Math.floor(columnWidth * span + gap * (span - 1)) : 0
         height: listed ? 56 : 0
         radius: 11
@@ -229,48 +344,6 @@ ToolButton {
         }
         onActiveFocusChanged: if (activeFocus) panel.reveal(chip)
         HoverHandler { id: cardHover; cursorShape: chip.target && !tile.arranging ? Qt.PointingHandCursor : Qt.ArrowCursor }
-        Component.onCompleted: {
-            api = barApiComponent.createObject(chip, {
-                pluginId: entry.widget,
-                moduleName: entry.widget,
-                shell: widgetShell,
-                foreground: tile.host.ink,
-                barForeground: tile.host.ink,
-                background: tile.host.background,
-                urgent: Commons.Color.bar.active,
-                fontFamily: Style.font.family,
-                vertical: false,
-                _run: command => Util.execDetached(command),
-                _showTooltip: (target, text) => chip.hint = text,
-                _hideTooltip: () => chip.hint = "",
-                _requestPopout: owner => tile.requestPopout(chip.api, owner),
-                _releasePopout: owner => tile.releasePopout(chip.api, owner),
-                _moduleWidgets: id => panel.widgetsOf(id)
-            });
-            api.position = Qt.binding(() => tile.barSide);
-            api.barSize = Qt.binding(() => Style.bar.sizeHorizontal);
-            // Holds the tray's drawer open: a card has room for every icon.
-            api.traySectionPopoutOpen = entry.widget === "omarchy.tray";
-            api.activePopout = Qt.binding(() => tile.popoutApi === chip.api ? tile.popoutOwner
-                : (tile.popoutOwner ? chip.api.foreignPopoutMarker : null));
-            // A hidden widget is not even built, so its watchers do not run either.
-            ready = true;
-        }
-        property bool ready: false
-        readonly property var wanted: ready && (!hiddenByUser || tile.arranging) ? registryEntry?.component ?? null : null
-        // Created by hand rather than by a Loader, which cannot pass a component its first values: a toggle has to
-        // start out limited to its own item, or it would probe all of them.
-        property Item widget: null
-        onWantedChanged: {
-            widget?.destroy();
-            widget = wanted?.createObject(holder, entry.toggle ? {settings: entry.settings} : {}) ?? null;
-            if (!widget)
-                return;
-            if ("fixedEdge" in widget) widget.fixedEdge = "center";
-            if ("moduleName" in widget) widget.moduleName = entry.widget;
-            if (!entry.toggle && "settings" in widget) widget.settings = entry.settings;
-            if ("bar" in widget) widget.bar = api;
-        }
         // The whole card takes the click, not only the icon: it goes to the widget's own button.
         MouseArea {
             id: pressArea
@@ -285,15 +358,20 @@ ToolButton {
                     chip.target.wheelMoved(wheel.angleDelta.y);
             }
         }
-        Item {
+        BarSlot {
             id: holder
+            center: tile
+            entry: chip.entry
+            wanted: !chip.hiddenByUser || tile.arranging
+            position: tile.barSide
+            thickness: tile.barThickness
+            // A card has room for every icon of the tray.
+            trayOpen: chip.entry.widget === "omarchy.tray"
+            pollInterval: panel.visible ? 3000 : 0
             enabled: !tile.arranging
+            onHinted: (target, text) => chip.hint = text
             x: 10 + Math.max(0, (30 - width) / 2)
             anchors.verticalCenter: parent.verticalCenter
-            width: chip.widget?.implicitWidth ?? 0
-            height: Style.bar.sizeHorizontal
-            Binding { target: chip.widget; property: "width"; value: holder.width }
-            Binding { target: chip.widget; property: "height"; value: holder.height }
         }
         LineIcon {
             visible: !chip.showing

@@ -12,11 +12,10 @@ Item {
 
     // Status centers open right now, one per monitor at most.
     property int watchers: 0
-    onWatchersChanged: if (watchers > 0) {
-        refresh();
-        if (Date.now() - update.checked > 6 * 3600000)
-            updateCheck.running = true;
-    }
+    onWatchersChanged: if (watchers > 0) refresh()
+    // Slim docks that show the bar's widgets all the time.
+    property int inlines: 0
+    onInlinesChanged: if (inlines > 0) refresh()
 
     // Omarchy hands these services to bar plugins only. Their state and switches are also calls any session command
     // can make, so the bar's toggles work here through stand-ins with the same properties and functions.
@@ -60,6 +59,8 @@ Item {
     function refresh() {
         if (!settle.running)
             reader.running = true;
+        if (Date.now() - update.checked > 6 * 3600000)
+            updateCheck.running = true;
     }
     Timer {
         id: settle
@@ -67,10 +68,25 @@ Item {
         onTriggered: service.refresh()
     }
     Timer {
-        running: service.watchers > 0
-        interval: 3000
+        running: service.watchers > 0 || service.inlines > 0
+        interval: service.watchers > 0 ? 3000 : 60000
         repeat: true
         onTriggered: service.refresh()
+    }
+    // Do not disturb and stay awake leave a trace on disk: on the dock they follow it, and only the night light waits
+    // for the slow reading above.
+    Instantiator {
+        model: service.inlines > 0 ? ["notifications/quiet.json", "indicators"] : []
+        FileView {
+            required property string modelData
+            path: Quickshell.env("HOME") + "/.local/state/omarchy/" + modelData
+            watchChanges: true
+            printErrors: false
+            onFileChanged: {
+                reload();
+                service.refresh();
+            }
+        }
     }
     Process {
         id: reader

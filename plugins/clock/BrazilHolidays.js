@@ -43,3 +43,10 @@ function forYear(year) {
         holidays = holidays.concat(forMonth(year, month).map(holiday => ({ month, day: holiday.day, name: holiday.name })));
     return holidays;
 }
+
+// The ISO week a date falls in: weeks start on Monday, and the first one holds the year's first Thursday.
+function isoWeek(date) {
+    const thursday = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7));
+    return Math.ceil(((thursday - Date.UTC(thursday.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+}

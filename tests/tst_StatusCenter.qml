@@ -67,4 +67,18 @@ TestCase {
         compare(Status.step(grid, 4, 1, 0), -1);
         compare(Status.step(grid, -1, 0, 1), 0);
     }
+
+    function test_inline_is_the_bar_without_what_the_dock_has() {
+        const widgets = {};
+        for (const id of ["omarchy.menu", "omarchy.workspaces", "omarchy.clock", "omarchy.audio", "omarchy.power"])
+            widgets[id] = {metadata: {}};
+        widgets["omarchy.indicators"] = {metadata: {schema: [{key: "items", options: [{value: "Dnd", label: "Do not disturb"}, {value: "StayAwake"}]}]}};
+        const layout = {right: ["omarchy.audio", "omarchy.power"], left: ["omarchy.menu", "omarchy.workspaces"], center: [{id: "omarchy.clock"}, "omarchy.indicators"]};
+        const ids = (covered, hidden) => Status.inline(layout, widgets, covered, hidden).map(entry => entry.id);
+        compare(ids([], []), ["omarchy.workspaces", "omarchy.clock", "omarchy.indicators#Dnd", "omarchy.indicators#StayAwake", "omarchy.audio", "omarchy.power"]);
+        compare(ids(["omarchy.workspaces", "omarchy.clock"], ["omarchy.audio", "omarchy.indicators#Dnd"]), ["omarchy.indicators#StayAwake", "omarchy.power"]);
+        const toggle = Status.inline(layout, widgets, [], []).find(entry => entry.toggle);
+        compare(toggle.settings.alwaysShow, false);
+        verify(!Status.entries(layout, widgets, []).some(entry => entry.id === "omarchy.workspaces"));
+    }
 }

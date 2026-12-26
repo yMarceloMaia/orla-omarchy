@@ -57,7 +57,8 @@ Rectangle {
 - In the Segments layout `host.flatTiles` is true and the dock draws one capsule behind all widgets, with a hairline between them. Orla hides the `background` of a Control until it is hovered or `keepOpen` is set. Other items can drop their own fill while `host.flatTiles` is true. Expose `keepFace: true` if the background carries information.
 - `host.session` holds the `clients`, `workspaces` and `monitors` the dock knows, and `host.monitor` is the monitor the widget is on. `host.appFor(client)` finds the desktop entry of a window. `host.command("workspace", "3")` switches workspace and `host.command("overview-focus", client.address)` goes to a window.
 - `import "../../components"` gives a local widget Orla's own parts, such as `TileFace`, `DockPanel`, `IconButton` and `LineIcon`. Orla keeps `~/.config/orla/components` pointing at them. They can change between versions.
-- In the Slim layout, expose `slimText` to show a short text in place of the tile.
+- In the Slim layout (`host.slim`), expose `slimText` to show a short text in place of the tile. Every widget can be dragged to the left, center or right there. To draw the widget yourself, set `ownsSlim: true` and use as much `implicitWidth` as you need, or `implicitHeight` on a side dock.
+- List the ids of the bar widgets yours stands in for in `covers`, such as `["omarchy.workspaces"]`. The Slim dock then leaves Omarchy's own out.
 - Use `host.panelRadius` for popup and panel backgrounds to follow the dock corner setting.
 - Widgets with wider summaries can expose `dockExtraWidth` for the space they need beyond `host.preferredEdge`. Use only `host.edge` in width when `host.compact` is true. Calculate `dockExtraWidth` from the preferred layout independently of responsive compaction.
 - Expose `ownsDockDrag: true` if the dock tile handles its own left-button drag. Orla adds a reorder grip along the top edge of that tile.

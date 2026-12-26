@@ -10,6 +10,11 @@
   "order": 5,
   "options": [
     {
+      "key": "plugin.orla.status.config.slimInline",
+      "label": "In the Slim layout, show Omarchy's widgets directly on the dock",
+      "defaultOn": true
+    },
+    {
       "key": "plugin.orla.status.config.replaceTopBar",
       "label": "Replace Omarchy's top bar with the status center",
       "defaultOn": false

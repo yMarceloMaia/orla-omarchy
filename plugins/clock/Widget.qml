@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Quickshell
+import qs.Commons as Commons
+import qs.Ui as Ui
 import "../../components"
 import "BrazilHolidays.js" as BrazilHolidays
 
@@ -18,9 +20,19 @@ ToolButton {
     readonly property var holidays: BrazilHolidays.forMonth(viewedMonth.getFullYear(), viewedMonth.getMonth())
     readonly property color holidayColor: host.background.hslLightness > 0.5 ? "#984225" : "#ffc19c"
 
-    implicitWidth: host.edge + (compact ? 0 : dockExtraWidth)
-    implicitHeight: host.edge
-    padding: 3
+    // On the Slim dock it is the bar's clock: same text, same format, same place in line.
+    readonly property bool ownsSlim: host.slim === true
+    readonly property var covers: ["omarchy.clock"]
+    readonly property var barClock: {
+        for (const section of Object.values(host.omarchyShell?.barConfig?.layout ?? {}))
+            for (const entry of section)
+                if (entry?.id === "omarchy.clock") return entry;
+        return {};
+    }
+    readonly property string barFormat: host.vertical ? barClock.verticalFormat ?? "HH\n—\nmm" : barClock.format ?? "dddd HH:mm"
+    implicitWidth: ownsSlim && !host.vertical ? slimClock.implicitWidth : host.edge + (compact ? 0 : dockExtraWidth)
+    implicitHeight: ownsSlim && host.vertical ? slimClock.implicitHeight : host.edge
+    padding: ownsSlim ? 0 : 3
     Accessible.name: timeText + ", " + dateText + ". Open calendar"
     onClicked: panel.visible = !panel.visible
     onHoveredChanged: host.tip(tile, hovered)
@@ -134,10 +146,31 @@ ToolButton {
 
     SystemClock {
         id: clock
-        precision: SystemClock.Minutes
+        precision: tile.ownsSlim && /s/.test(tile.barFormat.replace(/'[^']*'/g, "")) ? SystemClock.Seconds : SystemClock.Minutes
+    }
+
+    Ui.WidgetButton {
+        id: slimClock
+        visible: tile.ownsSlim
+        anchors.centerIn: parent
+        width: tile.host.vertical ? barSize : implicitWidth
+        height: tile.host.vertical ? implicitHeight : barSize
+        bar: Ui.PluginBarApi {
+            pluginId: "orla.clock"
+            moduleName: "omarchy.clock"
+            vertical: tile.host.vertical
+            barSize: vertical ? Commons.Style.bar.sizeVertical : Commons.Style.bar.sizeHorizontal
+            barForeground: Commons.Color.bar.text
+            fontFamily: Commons.Style.font.family
+        }
+        horizontalMargin: 8.75
+        pressFeedbackButtons: Qt.NoButton
+        text: clock.date.toLocaleString(Qt.locale(Commons.I18n.formatLocale), tile.barFormat.replace(/ww/g, BrazilHolidays.isoWeek(clock.date)))
+        onPressed: panel.visible = !panel.visible
     }
 
     contentItem: Column {
+        visible: !tile.ownsSlim
         spacing: 0
         topPadding: Math.max(0, (height - timeLabel.height - dateLabel.height) / 2)
         Text {
@@ -162,6 +195,7 @@ ToolButton {
     }
 
     background: TileFace {
+        visible: !tile.ownsSlim
         ink: tile.host.ink
         surface: tile.host.background
         tone: tile.host.accent

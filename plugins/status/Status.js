@@ -22,16 +22,16 @@ function toggles(entry, options) {
     }).filter(each => each.toggle);
 }
 // The bar's widgets in the bar's order: [{ id, widget, settings, name, description, category, toggle? }].
-function entries(layout, widgets, covered) {
+function entries(layout, widgets, covered, workspaces) {
     const sections = LAYOUT.filter(key => key in layout).concat(Object.keys(layout).filter(key => !LAYOUT.includes(key)));
     const out = [];
     for (const section of sections) {
         for (const entry of layout[section] || []) {
             const id = typeof entry === "string" ? entry : entry?.id;
-            if (!id || covered.includes(id) || /workspaces$/.test(id) || !widgets?.[id])
+            if (!id || covered.includes(id) || !workspaces && /workspaces$/.test(id) || !widgets?.[id])
                 continue;
             const meta = widgets[id].metadata || {};
-            const made = {id, widget: id, settings: typeof entry === "string" ? {} : entry, name: meta.displayName || meta.name || id,
+            const made = {id, widget: id, region: /^left/.test(section) ? "left" : /^center/.test(section) ? "center" : "right", settings: typeof entry === "string" ? {} : entry, name: meta.displayName || meta.name || id,
                 description: meta.description || "", category: meta.category || "Other"};
             const options = id === INDICATORS ? meta.schema?.find?.(field => field.key === "items")?.options : null;
             if (options?.length)
@@ -41,6 +41,18 @@ function entries(layout, widgets, covered) {
         }
     }
     return out;
+}
+// What the Slim dock shows in place of the bar: the same widgets in the same order, without those the dock has
+// itself. A toggle only shows while it is on, as on the bar.
+function inline(layout, widgets, covered, hidden) {
+    const seen = {};
+    return entries(layout, widgets, covered.concat("omarchy.menu", "omarchy.spacer"), true).filter(entry => !hidden.includes(entry.id)).map(entry => {
+        const settings = entry.toggle ? Object.assign({}, entry.settings, {alwaysShow: false}) : entry.settings;
+        // Tells a widget that stays from one to build again, which a change of its settings asks for.
+        const key = entry.id + JSON.stringify(settings);
+        seen[key] = (seen[key] ?? 0) + 1;
+        return Object.assign({}, entry, {settings, key: key + "#" + seen[key]});
+    });
 }
 // Pinned widgets first, in the order they were pinned; then the sections; then whatever fits none of them.
 function sections(entries, pinned) {

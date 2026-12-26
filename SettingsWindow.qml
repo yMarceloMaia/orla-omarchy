@@ -593,10 +593,33 @@ FloatingWindow {
                                 from: 0; to: 40; stepSize: 1
                             }
                         }
+                        SettingsGroup {
+                            visible: page.slim
+                            title: "Arrangement"
+                            SettingsRow {
+                                title: "Arrange like the system bar"
+                                detail: "Apps and workspaces to one side, the clock in the middle and the rest across."
+                                SettingsAction {
+                                    text: "Arrange"
+                                    enabled: !!page.cfg.slimLayout
+                                    Accessible.name: "Arrange like the system bar"
+                                    onClicked: page.edited("slimLayout", null)
+                                }
+                            }
+                            SettingsRow {
+                                title: "Gather in the center"
+                                detail: "Puts everything back together."
+                                SettingsAction {
+                                    text: "Gather"
+                                    Accessible.name: "Gather everything in the center"
+                                    onClicked: page.edited("slimLayout", {center: []})
+                                }
+                            }
+                        }
                         SettingsNote {
                             visible: page.slim
                             Layout.leftMargin: 2
-                            text: "Slim takes its size from the system bar, so there is no icon size to choose."
+                            text: "Or drag anything along the dock to the left, the middle or the right. The first icon moves the apps together.\nSlim takes its size from the system bar, so there is no icon size to choose."
                         }
                     }
 
