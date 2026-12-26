@@ -34,7 +34,10 @@ def discover():
                 if (data["apiVersion"] != 1 or not ID.fullmatch(key) or key in catalog
                         or not isinstance(data["name"], str) or not data["name"].strip()):
                     continue
-                catalog[key] = dict(pluginId=key, name=data["name"], widgetUrl=entry(path.parent, data["widget"]),
+                description = data.get("description")
+                catalog[key] = dict(pluginId=key, name=data["name"],
+                                    description=description if isinstance(description, str) else "",
+                                    widgetUrl=entry(path.parent, data["widget"]),
                                     serviceUrl=entry(path.parent, data["service"]) if data.get("service") else "",
                                     setting=data["setting"] if official else "plugin." + key + ".enabled",
                                     defaultOn=official and data.get("defaultEnabled") is True,

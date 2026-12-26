@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "orla.vpn",
   "name": "VPN Manager",
+  "description": "Connect to your OpenVPN profiles.",
   "widget": "Widget.qml",
   "service": "Service.qml",
   "setting": "plugin.orla.vpn.enabled",

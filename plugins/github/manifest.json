@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "orla.github",
   "name": "GitHub Activity",
+  "description": "Pull requests, reviews, issues and notifications.",
   "widget": "Widget.qml",
   "setting": "githubWidget",
   "defaultEnabled": false,

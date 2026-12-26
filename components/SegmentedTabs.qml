@@ -8,6 +8,7 @@ Rectangle {
     required property color tone
     required property var model // [{ id, label, count? }]
     required property string current
+    property bool motion: true
     signal picked(string id)
     readonly property int currentIndex: Math.max(0, model.findIndex(tab => tab.id === current))
     readonly property Item currentItem: repeater.count > currentIndex ? repeater.itemAt(currentIndex) : null
@@ -24,9 +25,11 @@ Rectangle {
         color: Qt.tint(Qt.alpha(tabs.ink, 0.07), Qt.alpha(tabs.tone, 0.16))
         border.color: Qt.alpha(tabs.tone, 0.22)
         Behavior on x {
+            enabled: tabs.motion
             NumberAnimation { duration: 170; easing.type: Easing.OutCubic }
         }
         Behavior on width {
+            enabled: tabs.motion
             NumberAnimation { duration: 170; easing.type: Easing.OutCubic }
         }
     }

@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "orla.clickup",
   "name": "ClickUp",
+  "description": "The tasks assigned to you, and your inbox.",
   "widget": "Widget.qml",
   "service": "Service.qml",
   "setting": "plugin.orla.clickup.enabled",

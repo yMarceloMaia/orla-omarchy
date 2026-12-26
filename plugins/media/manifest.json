@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "orla.media",
   "name": "Media Player",
+  "description": "See what is playing, pause it or skip.",
   "widget": "Widget.qml",
   "setting": "mediaPlayer",
   "defaultEnabled": true,

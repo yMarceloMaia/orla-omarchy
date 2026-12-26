@@ -1,6 +1,6 @@
 # Orla plugins · API v1
 
-Official widgets live under `plugins/<name>/` in this repository. Personal and third-party plugins can live in separate repositories. Install a third-party plugin by placing its directory under `~/.config/orla/plugins/` with the manifest at the top of that directory. Enable it in **Settings → Widgets**. To remove it, disable it and delete its directory. Preferences live in `~/.config/orla/settings.json`.
+Official widgets live under `plugins/<name>/` in this repository. Personal and third-party plugins can live in separate repositories. Install a third-party plugin by placing its directory under `~/.config/orla/plugins/` with the manifest at the top of that directory. Enable it in **Dock settings → Widgets**. To remove it, disable it and delete its directory. Preferences live in `~/.config/orla/settings.json`.
 
 ## Minimal example
 
@@ -13,9 +13,12 @@ Create a folder called `clock` with these two files.
   "apiVersion": 1,
   "id": "example.clock",
   "name": "Clock",
+  "description": "The time in hours and minutes.",
   "widget": "Widget.qml"
 }
 ```
+
+`description` is optional. It shows under the name in **Dock settings → Widgets**, so keep it to one short sentence.
 
 **Widget.qml**
 

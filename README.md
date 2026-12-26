@@ -82,7 +82,7 @@ ORLA="$HOME/.config/omarchy/plugins/marcelomaia.orla/orla"
 
 ## Layouts
 
-Choose **Appearance → Layout**. The live preview shows your changes.
+Open **Dock settings → Layout**. The preview stays in view and shows your changes.
 All seven layouts work on the left, top, bottom and right edges. At the top, the dock
 sits below the system bar while that is visible.
 
@@ -133,7 +133,7 @@ Matches the system bar’s thickness, with a 22 px minimum. Monochrome widget ic
 ### Appearance options
 
 **Bar**, **Segments**, **3D Shelf** and **Notch** support Classic, Glass, Paper and Neon.
-For Glass, adjust transparency under **Appearance**. Turn off **Panels follow
+For Glass, adjust **Transparency** under **Appearance**. Turn off **Panels follow
 the dock's glass** to set **Panel transparency** separately, from solid (0%) up. Background blur depends
 on the compositor. Bar and 3D Shelf also support **Fill screen edge**.
 
@@ -155,8 +155,8 @@ highlight. Counts and alerts can remain until the underlying state changes.
 | Drop files onto an app | Open them if the app accepts the file types. An outline indicates support. |
 | Drag the divider away from the screen edge | Enlarge the icons. Drag toward the edge to shrink them. Slim follows the system bar size instead. |
 
-Use **Windows** to control auto-hide, recently closed apps and minimized
-windows. **Folders** adds quick-access stacks. On narrow displays, Orla
+Use **Behavior** to control auto-hide, animations, recently closed apps and
+minimized windows. **Folders** adds quick-access stacks. On narrow displays, Orla
 compacts widgets and places overflow items under **+N**. A fullscreen window
 hides the dock on its monitor.
 
@@ -172,8 +172,8 @@ To assign a free shortcut, add a binding to `~/.config/hypr/bindings.lua`.
 o.rebind("SUPER + ALT + D", "Orla window overview", "~/.config/omarchy/plugins/marcelomaia.orla/orla overview")
 ```
 
-Orla keeps minimized windows open in a special workspace. Use **Windows →
-Restore all minimized windows** or run `"$ORLA" recover`. For manual access,
+Orla keeps minimized windows open in a special workspace. Use **Behavior →
+Lost a window? → Restore all** or run `"$ORLA" recover`. For manual access,
 `"$ORLA" rescue` toggles that workspace.
 
 ## Widgets
@@ -472,7 +472,7 @@ or CLI symlinks you created for Orla.
   restores the bar if Orla hid it in 1.1.0 or later. If the bar was already
   hidden before the update, run `omarchy toggle bar off` to show it.
 - **Dock hidden** — Move the pointer to the configured edge and leave
-  fullscreen mode. Check **Windows → Auto-hide the dock**.
+  fullscreen mode. Check **Behavior → Auto-hide the dock**.
 - **Missing widget** — Enable it in **Widgets** and check that its CLI tools
   are available to the Omarchy shell. Try **Refresh** after signing in.
 - **Settings or layout changes missing** — Run `omarchy-shell shell reloadPlugins`.

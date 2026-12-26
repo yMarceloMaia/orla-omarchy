@@ -191,6 +191,20 @@ Canvas {
             c.lineTo(10.6, 4.4);
             c.stroke();
             return;
+        case "dock":
+            c.roundedRect(1.8, 2.6, 12.4, 10.8, 2, 2);
+            c.moveTo(5, 10.6);
+            c.lineTo(11, 10.6);
+            c.stroke();
+            return;
+        case "drop":
+            c.moveTo(8, 1.8);
+            c.bezierCurveTo(10.6, 5, 12.6, 7.2, 12.6, 9.8);
+            c.bezierCurveTo(12.6, 12.4, 10.6, 14.2, 8, 14.2);
+            c.bezierCurveTo(5.4, 14.2, 3.4, 12.4, 3.4, 9.8);
+            c.bezierCurveTo(3.4, 7.2, 5.4, 5, 8, 1.8);
+            c.stroke();
+            return;
         case "grid":
             for (const x of [2.6, 9])
                 for (const y of [2.6, 9])
