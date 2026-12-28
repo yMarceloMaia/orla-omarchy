@@ -9,22 +9,33 @@ permissions:
   contents: read
 
 jobs:
-  tests:
+  python:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install what the tests use
+        run: sudo apt-get update && sudo apt-get install -y python3-gi python3-yaml libcurl4-openssl-dev
+      - name: Start a systemd session, where project commands run
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
+      - run: /usr/bin/python3 -m unittest discover -s tests -v
+
+  qml:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Arch, as Omarchy is: the interface needs a newer Qt than Ubuntu has.
     container: archlinux:latest
     env:
-      PYTHONDONTWRITEBYTECODE: 1
       QT_QPA_PLATFORM: offscreen
     steps:
-      - name: Install what the tests use
-        run: pacman -Syu --noconfirm --needed git python python-gobject qt6-declarative rust gcc pkgconf curl
+      - run: pacman -Syu --noconfirm --needed git qt6-declarative
       - uses: actions/checkout@v4
-      - name: Python
-        run: python -m unittest discover -s tests -v
-      - name: QML
-        run: |
+      - run: |
           status=0
           for file in tests/tst_*.qml; do
             /usr/lib/qt6/bin/qmltestrunner -input "$file" || status=1
