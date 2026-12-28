@@ -209,9 +209,19 @@ Item {
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
+        onLoadFailed: awaited.start()
     }
-    NotificationFile { name: "live"; onLoaded: root.liveNotifications = Badges.parse(text()) }
-    NotificationFile { name: "history"; onLoaded: root.pastNotifications = Badges.parse(text()) }
+    // Omarchy makes each file with its first notification, and one that is not there cannot be watched.
+    Timer {
+        id: awaited
+        interval: 20000
+        onTriggered: {
+            for (const file of [liveFile, pastFile])
+                if (!file.loaded) file.reload();
+        }
+    }
+    NotificationFile { id: liveFile; name: "live"; onLoaded: root.liveNotifications = Badges.parse(text()) }
+    NotificationFile { id: pastFile; name: "history"; onLoaded: root.pastNotifications = Badges.parse(text()) }
     // The nth app of a monitor's dock, for keyboard shortcuts (`orla app 3`).
     signal appRequested(string monitor, int number)
     IpcHandler {
