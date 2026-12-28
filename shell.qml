@@ -10,6 +10,7 @@ import "DockFit.js" as DockFit
 import "SlimLayout.js" as SlimLayout
 import "IslandLayout.js" as IslandLayout
 import "Monitors.js" as Monitors
+import "Badges.js" as Badges
 import "components"
 
 // Orla as a service plugin of the Omarchy shell: it runs in that shell's Quickshell process,
@@ -172,6 +173,50 @@ Item {
         let e = entry(c);
         return e ? e.id : c.class;
     }
+    // Notifications waiting for each app: those that arrived since it last had the focus. Omarchy writes the files; they
+    // are only read here.
+    property var liveNotifications: []
+    property var pastNotifications: []
+    property var lastSeen: ({})
+    readonly property real badgesSince: Date.now() / 1000
+    readonly property string activeKey: {
+        const window = state.clients.find(c => c.address === state.active);
+        return window ? key(window) : "";
+    }
+    property string leftKey: ""
+    onActiveKeyChanged: {
+        const now = Date.now() / 1000;
+        const next = Object.assign({}, lastSeen);
+        for (const seen of [leftKey, activeKey]) if (seen) next[seen] = now;
+        leftKey = activeKey;
+        lastSeen = next;
+    }
+    readonly property var unread: {
+        const rows = [...pastNotifications, ...liveNotifications];
+        if (cfg.badges === false || !rows.length) return {};
+        const apps = [...new Set([...(cfg.pins ?? []), ...state.clients.map(c => key(c))])].map(id => {
+            const app = appFor(id);
+            return {key: id, name: app?.name, icon: app?.icon, command: app?.execString};
+        });
+        const counts = Badges.count(rows, apps, lastSeen, badgesSince);
+        delete counts[activeKey];
+        return counts;
+    }
+    component NotificationFile: FileView {
+        required property string name
+        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/notifications/" + name + ".json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+    }
+    NotificationFile { name: "live"; onLoaded: root.liveNotifications = Badges.parse(text()) }
+    NotificationFile { name: "history"; onLoaded: root.pastNotifications = Badges.parse(text()) }
+    // The nth app of a monitor's dock, for keyboard shortcuts (`orla app 3`).
+    signal appRequested(string monitor, int number)
+    IpcHandler {
+        target: "orla-dock"
+        function app(monitor: string, number: int): void { root.appRequested(monitor, number); }
+    }
     Process {
         id: watcher
         command: [root.helper, "watch", "--delta", "--commands"]
@@ -245,6 +290,11 @@ Item {
             }
             Connections {
                 target: root
+                function onAppRequested(monitor, number) {
+                    if (panel.screen.name !== monitor) return;
+                    const key = panel.displayedItems.apps[number - 1];
+                    if (key) appTiles.children.find(item => item.modelData === key && item.app !== undefined)?.activateApp();
+                }
                 function onWindowMinimized(client) { panel.animateWindow(client, false); }
                 function onOverviewSelected(monitor, address) {
                     if (panel.screen.name === monitor)
@@ -656,7 +706,19 @@ Item {
                 const merged = (look.cfg.order || []).map(k => keys.includes(k) ? keys[next++] : k);
                 look.set("order", merged.concat(keys.slice(next)));
             }
+            // What letting go now would do to an app's place on the dock, told next to it: pinned among the pinned
+            // ones, or unpinned away from the dock.
+            property var dragHint: null
+            function togglePin(key) {
+                const pins = look.cfg.pins;
+                look.set("pins", pins.includes(key) ? pins.filter(p => p !== key) : [...pins, key]);
+            }
+            function pinsHere(key, index) {
+                const apps = displayedItems.apps, from = apps.indexOf(key);
+                return index !== from && !look.cfg.pins.includes(key) && apps.some((other, i) => other !== key && look.cfg.pins.includes(other) && (i > from ? i - 1 : i) >= index);
+            }
             function endDrag() {
+                dragHint = null;
                 dragging = "";
                 dragOffset = 0;
                 dropIndex = -1;
@@ -701,7 +763,7 @@ Item {
             }
             PanelWindow {
                 id: hint
-                visible: !panel.dragging && !panel.widgetDrag && !panel.piecesMoving && !!panel.tipTarget && (panel.tipTarget.hovered || panel.previewWindows.length > 0) && !tipDelay.running && !menu.opened && !overflowMenu.opened && panel.shown
+                visible: !!panel.dragHint && panel.shown || !panel.dragging && !panel.widgetDrag && !panel.piecesMoving && !!panel.tipTarget && (panel.tipTarget.hovered || panel.previewWindows.length > 0) && !tipDelay.running && !menu.opened && !overflowMenu.opened && panel.shown
                 color: "transparent"
                 mask: Region {
                     item: hint.previews.length ? hintBody : null
@@ -725,7 +787,7 @@ Item {
                 WlrLayershell.namespace: "orla-preview"
                 WlrLayershell.layer: WlrLayer.Overlay
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                readonly property point center: panel.tipTarget && !panel.piecesMoving ? panel.tipTarget.mapToItem(panel.contentItem, panel.tipTarget.width / 2, panel.tipTarget.height / 2) : Qt.point(0, 0)
+                readonly property point center: panel.dragHint ? panel.dragHint.at : panel.tipTarget && !panel.piecesMoving ? panel.tipTarget.mapToItem(panel.contentItem, panel.tipTarget.width / 2, panel.tipTarget.height / 2) : Qt.point(0, 0)
                 anchors.left: !panel.vertical || look.cfg.position === "left"
                 anchors.right: panel.vertical && look.cfg.position === "right"
                 anchors.bottom: !panel.vertical && !panel.top
@@ -760,7 +822,7 @@ Item {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: look.ink
-                        text: panel.tipTarget?.Accessible.name || ""
+                        text: panel.dragHint?.text ?? (panel.tipTarget?.Accessible.name || "")
                     }
                     ColumnLayout {
                         visible: hint.previews.length > 0
@@ -963,9 +1025,26 @@ Item {
             DropArea {
                 anchors.fill: parent
                 keys: ["text/uri-list"]
-                onEntered: event => { fileDragGrace.restart(); event.accept(Qt.CopyAction) }
+                // Apps dragged in from a file manager stay on the dock.
+                property var incoming: []
+                function finish() {
+                    if (incoming.length) panel.dragHint = null;
+                    incoming = [];
+                }
+                onEntered: event => {
+                    fileDragGrace.restart();
+                    const ids = Array.from(event.urls || [], url => decodeURIComponent(url.toString()).match(/([^/]+)\.desktop$/)?.[1] ?? "");
+                    incoming = [...new Set(ids)].filter(id => id && root.appsById.has(id) && !look.cfg.pins.includes(id));
+                    if (incoming.length) panel.dragHint = {text: "Pin to the dock", at: Qt.point(panel.width / 2, panel.height / 2)};
+                    event.accept(Qt.CopyAction);
+                }
                 onPositionChanged: fileDragGrace.restart()
-                onDropped: event => { event.accepted = false }
+                onExited: finish()
+                onDropped: event => {
+                    event.accepted = incoming.length > 0;
+                    if (incoming.length) look.set("pins", [...look.cfg.pins, ...incoming]);
+                    finish();
+                }
             }
             Timer {
                 id: linger
@@ -1315,6 +1394,7 @@ Item {
                                         }
                                     }
                                     hoverEnabled: true
+                                    opacity: panel.dragging === modelData && panel.dragHint?.text === "Unpin" ? 0.45 : 1
                                     z: panel.dragging === modelData ? 2 : hovered ? 1 : 0
                                     padding: 0
                                     contentItem: DockGlyph {
@@ -1357,6 +1437,48 @@ Item {
                                             text: tile.windows.length
                                         }
                                     }
+                                    readonly property int unread: root.unread[modelData] ?? 0
+                                    Rectangle {
+                                        visible: tile.unread > 0
+                                        z: 5
+                                        x: -1
+                                        y: look.slim ? 0 : -2
+                                        transform: Translate {
+                                            x: panel.vertical ? 0 : tile.shift
+                                            y: panel.vertical ? tile.shift : 0
+                                        }
+                                        height: look.slim ? 7 : 18
+                                        width: look.slim ? height : Math.max(height, unreadLabel.implicitWidth + 9)
+                                        radius: height / 2
+                                        color: look.dockAccent
+                                        border.color: Qt.alpha(look.dockBase, 0.75)
+                                        Text {
+                                            id: unreadLabel
+                                            visible: !look.slim
+                                            anchors.centerIn: parent
+                                            color: look.dockAccent.hslLightness > 0.55 ? "#16181f" : "white"
+                                            font.pixelSize: 11
+                                            font.weight: Font.Bold
+                                            text: tile.unread > 99 ? "99+" : tile.unread
+                                        }
+                                    }
+                                    // Goes through the app's windows, leaving the minimized ones where they are.
+                                    WheelHandler {
+                                        property real turned: 0
+                                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                        target: null
+                                        onWheel: event => {
+                                            turned += event.angleDelta.y || event.angleDelta.x;
+                                            if (Math.abs(turned) < 120) return;
+                                            const step = turned > 0 ? -1 : 1;
+                                            turned = 0;
+                                            const open = tile.windows.filter(w => !w.parked);
+                                            if (!open.length) return;
+                                            const now = open.findIndex(w => w.address === root.state.active);
+                                            const next = open[now < 0 ? 0 : (now + step + open.length) % open.length];
+                                            if (next.address !== root.state.active) panel.requestWindow("focus", next.address);
+                                        }
+                                    }
                                     FileDrop {
                                         anchors.fill: parent; z: 4
                                         helper: root.helper; light: look.light; appId: tile.app?.id || ""
@@ -1366,6 +1488,7 @@ Item {
                                     }
                                     Accessible.name: (app?.name || modelData) + (minimizedCount > 0
                                         ? (minimizedCount === 1 ? " · 1 minimized window" : " · " + minimizedCount + " minimized windows") : "")
+                                        + (unread > 0 ? (unread === 1 ? " · 1 notification" : " · " + unread + " notifications") : "")
                                     onHoveredChanged: panel.tip(tile, hovered)
                                     TapHandler {
                                         acceptedButtons: Qt.MiddleButton
@@ -1387,6 +1510,8 @@ Item {
                                         preventStealing: true
                                         property real start: 0
                                         property bool moved: false
+                                        // Far enough from the dock to leave it.
+                                        property bool away: false
                                         cursorShape: panel.dragging === tile.modelData ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                                         onPressed: mouse => {
                                             start = panel.vertical ? mouse.y : mouse.x;
@@ -1396,7 +1521,9 @@ Item {
                                             if (!pressed)
                                                 return;
                                             const delta = (panel.vertical ? mouse.y : mouse.x) - start;
-                                            if (!moved && Math.abs(delta) < Qt.styleHints.startDragDistance)
+                                            const left = look.cfg.position === "left";
+                                            away = (panel.vertical ? (left ? mouse.x - width : -mouse.x) : panel.top ? mouse.y - height : -mouse.y) > tile.width;
+                                            if (!moved && !away && Math.abs(delta) < Qt.styleHints.startDragDistance)
                                                 return;
                                             moved = true;
                                             panel.tipTarget = null;
@@ -1405,6 +1532,11 @@ Item {
                                             const last = panel.displayedItems.apps.length - 1;
                                             panel.dragOffset = Math.max(-tile.index * step, Math.min((last - tile.index) * step, delta));
                                             panel.dropIndex = tile.index + Math.round(panel.dragOffset / step);
+                                            const pinned = look.cfg.pins.includes(tile.modelData);
+                                            const text = away ? (pinned ? "Unpin" : "") : panel.pinsHere(tile.modelData, panel.dropIndex) ? "Pin" : "";
+                                            const at = tile.mapToItem(panel.contentItem, tile.width / 2, tile.height / 2);
+                                            if (panel.vertical) at.y += panel.dragOffset; else at.x += panel.dragOffset;
+                                            panel.dragHint = text ? {text, at} : null;
                                         }
                                         onReleased: mouse => {
                                             if (!moved) {
@@ -1414,11 +1546,14 @@ Item {
                                             }
                                             const pt = mapToItem(panel.contentItem, mouse.x, mouse.y);
                                             const key = tile.modelData;
-                                            const destination = panel.contentItem.contains(pt) ? panel.dockKeys.indexOf(panel.displayedItems.apps[panel.dropIndex]) : -1;
+                                            const pin = away ? look.cfg.pins.includes(key) : panel.pinsHere(key, panel.dropIndex);
+                                            const destination = !away && panel.contentItem.contains(pt) ? panel.dockKeys.indexOf(panel.displayedItems.apps[panel.dropIndex]) : -1;
                                             moved = false;
                                             panel.endDrag();
                                             // Last: the new order rebuilds the tiles, this one included.
-                                            panel.reorder(key, destination);
+                                            const dock = panel;
+                                            if (pin) dock.togglePin(key);
+                                            dock.reorder(key, destination);
                                         }
                                         onCanceled: if (moved)
                                             panel.endDrag()
@@ -2187,7 +2322,7 @@ Item {
                     ink: look.ink; accent: look.focusAccent
                     visible: !!panel.selected
                     text: look.cfg.pins.includes(panel.selected) ? "Unpin" : "Pin"
-                    onTriggered: look.set("pins", look.cfg.pins.includes(panel.selected) ? look.cfg.pins.filter(p => p !== panel.selected) : [...look.cfg.pins, panel.selected])
+                    onTriggered: panel.togglePin(panel.selected)
                 }
                 DockOption {
                     ink: look.ink; accent: look.focusAccent

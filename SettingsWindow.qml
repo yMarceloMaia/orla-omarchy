@@ -829,6 +829,12 @@ FloatingWindow {
                                 onClicked: page.edited("indicators", checked)
                             }
                             SettingsToggle {
+                                text: "Unread notifications"
+                                detail: "Counts an app's notifications on its icon until you go to the app."
+                                checked: page.cfg.badges ?? true
+                                onClicked: page.edited("badges", checked)
+                            }
+                            SettingsToggle {
                                 text: "Recently closed apps"
                                 detail: "Keeps up to three on the dock, so you can reopen them."
                                 checked: page.cfg.recentApps ?? true

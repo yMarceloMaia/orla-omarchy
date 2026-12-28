@@ -90,7 +90,7 @@ def dispatch(expr):
         raise RuntimeError("Hyprland rejected the operation")
 
 
-VISUAL_DEFAULTS = dict(extraClaudeProfile=None, githubExcludedOrg="", islands=False, dockLayout=None, dockFinish="classic", tileFill="classic", grassfieldTransitions=False, fileTray=True, usageCompact=False, githubCompact=False, usageWidget=False, githubWidget=False, mediaPlayer=True, glass=True, glassTransparency=60, panelGlassTransparency=None, dockRounding=None, dockExtraThickness=0, dockDepth=False, fillEdge=False, reduceMotion=False, launchAnimation=True, indicators=True, slimIndicatorStyle="line", slimLayout=None, segmentLayout=None, windowEffect="swoop", monitors={}, appearance="system")
+VISUAL_DEFAULTS = dict(extraClaudeProfile=None, githubExcludedOrg="", islands=False, dockLayout=None, dockFinish="classic", tileFill="classic", grassfieldTransitions=False, fileTray=True, usageCompact=False, githubCompact=False, usageWidget=False, githubWidget=False, mediaPlayer=True, glass=True, glassTransparency=60, panelGlassTransparency=None, dockRounding=None, dockExtraThickness=0, dockDepth=False, fillEdge=False, reduceMotion=False, launchAnimation=True, indicators=True, badges=True, slimIndicatorStyle="line", slimLayout=None, segmentLayout=None, windowEffect="swoop", monitors={}, appearance="system")
 theme_path = Path(os.getenv("XDG_STATE_HOME", Path.home() / ".local/state")) / "omarchy/current/theme/colors.toml"
 visual_cache = {}
 visual_checked = -10.
@@ -597,6 +597,14 @@ def main(action, *args):
             step = "-1" if args and args[0] == "prev" else "1"
             shell_ipc("orla-overview", "cycle", monitor["name"], str(monitor["activeWorkspace"]["id"]), step)
         return
+    if action == "app":
+        # Opens, focuses or minimizes the nth app of the dock on the focused monitor, for keyboard shortcuts.
+        if len(args) != 1 or not re.fullmatch(r"[1-9]\d?", args[0]):
+            raise SystemExit("orla app NUMBER, counting from 1")
+        monitor = next((m for m in query("monitors") if m["focused"]), None)
+        if monitor:
+            shell_ipc("orla-dock", "app", monitor["name"], args[0])
+        return
     if action == "overview":
         monitor = next((m for m in query("monitors") if m["focused"]), None)
         if monitor:
@@ -665,7 +673,7 @@ def main(action, *args):
             cfg[key] = value
             save(cfg)
     else:
-        raise SystemExit("orla settings | overview | recover | rescue | enable | disable | toggle")
+        raise SystemExit("orla settings | overview | app NUMBER | recover | rescue | enable | disable | toggle")
 
 
 if __name__ == "__main__":

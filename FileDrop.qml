@@ -20,7 +20,8 @@ DropArea {
     onEntered: event => {
         reset();
         const urls = urlsOf(event);
-        if (!appId || !urls.length || urls.length > 128 || !(event.supportedActions & Qt.CopyAction)) {
+        // An app itself is for the dock to pin, not for another app to open.
+        if (!appId || !urls.length || urls.every(url => url.endsWith(".desktop")) || urls.length > 128 || !(event.supportedActions & Qt.CopyAction)) {
             event.accepted = false;
             return;
         }
