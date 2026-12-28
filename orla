@@ -368,7 +368,7 @@ def snapshot():
     workspaces = [{"id": w["id"], "name": w["name"], "monitor": w.get("monitorID")} for w in query("workspaces")
                   if not w["name"].startswith("special:")]
     return dict(plugins=discover(), visuals=system_visuals(), clients=clients, monitors=monitors,
-                workspaces=workspaces, profiles=backup.profiles(PROFILES, cfg), active=query("activewindow").get("address"), cfg=cfg)
+                workspaces=workspaces, active=query("activewindow").get("address"), cfg=cfg)
 
 
 def changed_fields(previous, current):
@@ -431,7 +431,7 @@ class Commands:
         return bool(data)
 
 
-def watch(delta=False, commands=False):
+def watch(delta=False, commands=False, profiles=False):
     path = Path(os.environ["XDG_RUNTIME_DIR"]) / "hypr" / os.environ["HYPRLAND_INSTANCE_SIGNATURE"] / ".socket2.sock"
     with socket.socket(socket.AF_UNIX) as sock:
         sock.connect(str(path))
@@ -442,6 +442,8 @@ def watch(delta=False, commands=False):
         requests = Commands() if commands else None
         while True:
             state = snapshot()
+            if profiles:
+                state["profiles"] = backup.profiles(PROFILES, state["cfg"])
             running = list(dict.fromkeys(c["initialClass"] or c["class"] for c in state["clients"] if c.get("mapped")))
             closed = [key for key in previous if key not in running]
             previous = running
@@ -710,7 +712,9 @@ def main(action, *args):
             shell_ipc("orla-overview", "toggle", monitor["name"], str(monitor["activeWorkspace"]["id"]))
         return
     if action == "watch":
-        watch(delta="--delta" in args, commands="--commands" in args)
+        watch(delta="--delta" in args, commands="--commands" in args,
+              # After an update the dock may still be the one from before it, which does not know them.
+              profiles="--profiles" in args)
     elif action == "cycle":
         import fcntl
         with (Path(os.environ["XDG_RUNTIME_DIR"]) / "orla-cycle.lock").open("a") as lock:

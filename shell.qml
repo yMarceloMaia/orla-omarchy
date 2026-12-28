@@ -220,7 +220,7 @@ Item {
     }
     Process {
         id: watcher
-        command: [root.helper, "watch", "--delta", "--commands"]
+        command: [root.helper, "watch", "--delta", "--commands", "--profiles"]
         stdinEnabled: true
         running: true
         onStarted: {
