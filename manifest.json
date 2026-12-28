@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "marcelomaia.orla",
   "name": "Orla",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "license": "MIT",
   "author": "marcelomaia",
-  "description": "A workspace dock for Omarchy with six layouts, fourteen widgets, window previews and per-monitor app lists.",
+  "description": "A workspace dock for Omarchy with seven layouts, fifteen widgets, window previews and a setup of its own for each monitor.",
   "kinds": ["service"],
   "entryPoints": { "service": "shell.qml" }
 }

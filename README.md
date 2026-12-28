@@ -1,12 +1,29 @@
 # Orla
 
-![Orla settings with the Notch layout selected and the running dock along the bottom of the screen](preview.png)
+![Orla settings with the Segments layout selected and the running dock along the bottom of the screen](preview.png)
 
 Orla shows the apps on **each monitor’s active workspace**. Pin the apps you
 always want nearby, hover to preview windows, and restore minimized windows
 without leaving the dock.
 
 [Install](#install) · [Layouts](#layouts) · [Widgets](#widgets) · [Privacy](#privacy-and-permissions) · [Update](#update) · [Remove](#remove)
+
+## What’s new in 1.3.0
+
+- **[Segments](#segments)** is a new layout: islands you can split, join and place
+  anywhere along the edge. **[Slim](#slim)** can take the place of the system bar.
+- **[Each monitor](#one-dock-per-monitor)** can have a layout, size and widgets of its own.
+- **[Profiles and backups](#profiles-and-backups)** save how the dock is set up.
+- **Unread notifications** are counted on each app's icon.
+- **Pin by dragging**, scroll over an app to go through its windows, and open apps
+  [by number from the keyboard](#keyboard-shortcuts).
+- **Portuguese** joins English. Choose it under **Appearance → Language**, or let Orla
+  follow Omarchy's.
+- **[HTTP Client](#http-client)** is a new widget, and
+  **[your own widgets](PLUGINS.md)** can live outside the plugin.
+- **Status Center** can put chosen Omarchy widgets on the dock in every layout.
+- New **settings**, panels that can follow the dock's glass, the **top** edge, a
+  year view in the calendar and three more **minimize effects**, Genie included.
 
 ## What’s new in 1.2.0
 
@@ -163,6 +180,14 @@ An open widget uses the theme accent. A short line shows ongoing activity,
 such as VPN connectivity or media playback. Closing a panel clears its
 highlight. Counts and alerts can remain until the underlying state changes.
 
+### One dock per monitor
+
+With two or more monitors, the settings have a selector in the top corner. Choose a
+monitor to give its dock a layout, place, size, finish, transparency, corners, hiding
+and widgets of its own. What you leave alone keeps following **All monitors**. The
+arrow beside the selector makes that monitor the same as the others again. Pinned
+apps, folders, colors and each widget's options are the same everywhere.
+
 ## Using the dock
 
 | Action | Result |
@@ -172,8 +197,17 @@ highlight. Counts and alerts can remain until the underlying state changes.
 | Right-click an app | Pin or unpin it, manage individual windows or open recent documents in supported apps. |
 | Middle-click an app | Request a new window. Single-instance apps may reuse a window. |
 | Drag an icon or widget | Reorder it within its section. Use the top grip to move File Tray. |
+| Drag an open app among the pinned ones | Pin it there. |
+| Drag a pinned app away from the dock | Unpin it. |
+| Drop an app's `.desktop` file on the dock | Pin it. |
+| Scroll over an app | Go through its open windows. |
 | Drop files onto an app | Open them if the app accepts the file types. An outline indicates support. |
 | Drag the divider away from the screen edge | Enlarge the icons. Drag toward the edge to shrink them. Slim follows the system bar size instead. |
+
+An app's icon counts the notifications that arrived since you last had it in focus.
+Those you dismissed or opened do not count. A web app gets the ones from its own site.
+Orla reads them from Omarchy's notification service. Turn it off under **Behavior →
+Unread notifications**.
 
 Use **Behavior** to control auto-hide, animations, recently closed apps and
 minimized windows. **Minimize effect** there offers **Swoop**, **Genie**, **Tilt** and
@@ -181,7 +215,7 @@ minimized windows. **Minimize effect** there offers **Swoop**, **Genie**, **Tilt
 compacts widgets and places overflow items under **+N**. A fullscreen window
 hides the dock on its monitor.
 
-### Window overview and recovery
+### Window overview
 
 Run `"$ORLA" overview` to see windows on the focused monitor. Use **↑ / ↓**
 to change workspace, **← / →** to choose a window, **Enter** to focus or
@@ -192,6 +226,32 @@ To assign a free shortcut, add a binding to `~/.config/hypr/bindings.lua`.
 ```lua
 o.rebind("SUPER + ALT + D", "Orla window overview", "~/.config/omarchy/plugins/marcelomaia.orla/orla overview")
 ```
+
+### Keyboard shortcuts
+
+`"$ORLA" app 1` does what a click on the first app of the dock does, on the focused
+monitor: open it, focus it, go to its next window or minimize it. Use any free keys.
+
+```lua
+for n = 1, 9 do
+  o.bind("SUPER + CTRL + ALT + " .. n, "Dock app " .. n, "~/.config/omarchy/plugins/marcelomaia.orla/orla app " .. n)
+end
+```
+
+### Profiles and backups
+
+**Profiles** saves the whole setup under a name, such as “Work” or “Home”, and goes
+back to it in one click. The one that matches the dock says **In use**. From a terminal
+or a shortcut, run `"$ORLA" profile use Work`. `"$ORLA" profiles` lists them.
+
+**Save to a file** writes a `.zip` with the settings, the profiles and your local
+widgets. Notes, reminders, tokens and VPN profiles stay out of it. **Restore from a
+file** checks the file, asks first and replaces the current setup. `"$ORLA" export FILE`
+and `"$ORLA" import FILE` do the same. Local widgets are programs, so only restore a
+backup you trust. The setup from before is in `settings.previous.json`, and replaced
+profiles and widgets are in `replaced/`, all under `~/.config/orla/`.
+
+### Recovering windows
 
 Orla keeps minimized windows open in a special workspace. Use **Behavior →
 Lost a window? → Restore all** or run `"$ORLA" recover`. For manual access,
