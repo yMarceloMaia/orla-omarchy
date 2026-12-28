@@ -8,6 +8,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import "DockFit.js" as DockFit
 import "SlimLayout.js" as SlimLayout
+import "IslandLayout.js" as IslandLayout
 import "components"
 
 // Orla as a service plugin of the Omarchy shell: it runs in that shell's Quickshell process,
@@ -118,6 +119,9 @@ Item {
     readonly property bool notch: dockLayout === "notch"
     // Capsules side by side: one for the apps, one for the widgets and one for the dock's own buttons.
     readonly property bool segments: dockLayout === "segments"
+    // Shows where the islands can be split and joined, until it is turned off or the layout changes.
+    property bool arranging: false
+    onSegmentsChanged: arranging = false
     readonly property bool flatTiles: segments && cfg.tileFill !== "raised"
     readonly property bool supportsFinish: !islands && !omarchyLayout
     readonly property bool fillEdge: omarchyLayout || notch || (cfg.fillEdge === true && !islands && !segments)
@@ -346,11 +350,12 @@ Item {
                 tipTarget = null;
                 endDrag();
                 widgetDrag = null;
-                slimDrag = null;
+                pieceDrag = null;
+                islandDrag = null;
                 menu.close();
                 overflowMenu.close();
             }
-            property bool shown: !fullscreen && (dragging !== "" || !!widgetDrag || !!slimDrag || !root.cfg.auto || hover.hovered || (previewWindows.length > 0 && !tipDelay.running) || fileDragGrace.running || fileHoverCount > 0 || menu.opened || overflowMenu.opened || widgetTiles.children.some(child => child.keepOpen === true) || stack.opened || resizeSize > 0 || linger.running)
+            property bool shown: !fullscreen && (dragging !== "" || !!widgetDrag || !!pieceDrag || !!islandDrag || root.arranging || !root.cfg.auto || hover.hovered || (previewWindows.length > 0 && !tipDelay.running) || fileDragGrace.running || fileHoverCount > 0 || menu.opened || overflowMenu.opened || widgetTiles.children.some(child => child.keepOpen === true) || stack.opened || resizeSize > 0 || linger.running)
             // Windows worth a preview under the pointer: several to choose from, or one that is out of sight.
             readonly property var previewWindows: tipTarget?.windows?.length > 1 || tipTarget?.windows?.[0]?.parked ? tipTarget.windows : []
             property int fileHoverCount: 0
@@ -433,14 +438,17 @@ Item {
             }
             onVerticalChanged: {
                 widgetDrag = null;
-                slimDrag = null;
+                pieceDrag = null;
+                islandDrag = null;
             }
-            // In Slim the dock is laid out in regions like a bar (SlimLayout.js), and any piece can be dragged to any
-            // of them. The pieces keep their place in the tree and are moved from there to their spot.
-            readonly property int slimMargin: 8
-            readonly property int slimLength: vertical ? height : width
-            readonly property var slimPieces: {
-                if (!root.slim) return [];
+            // Slim and Segments spread the dock along the whole edge, in pieces: the apps, each widget and the options
+            // button. Slim lays them out in regions like a bar (SlimLayout.js), Segments on islands (IslandLayout.js).
+            // The pieces keep their place in the tree and are moved from there to their spot.
+            readonly property bool spread: root.slim || root.segments
+            readonly property int pieceMargin: 8
+            readonly property int pieceLength: vertical ? height : width
+            readonly property var pieces: {
+                if (!spread) return [];
                 const long = item => vertical ? item.height : item.width;
                 const out = [{id: "apps", size: long(appGroup), home: "left"}];
                 // Read for its changes: it follows widgets coming and going.
@@ -453,14 +461,54 @@ Item {
                 out.push({id: "settings", size: long(endGroup), home: "right"});
                 return out;
             }
-            readonly property var slimRegions: SlimLayout.regions(root.cfg.slimLayout, slimPieces)
+            readonly property var slimRegions: SlimLayout.regions(root.cfg.slimLayout, pieces)
             // The piece being dragged: { id, start, size }, how far it has gone, and the layout letting go would give.
-            property var slimDrag: null
-            property real slimDragOffset: 0
-            property var slimDrop: null
-            readonly property var slimStarts: root.slim ? SlimLayout.place(slimDrag && slimDrop ? slimDrop : slimRegions, slimPieces, slimLength, slimMargin, fit.spacing) : ({})
-            function slimStart(id) {
-                return slimDrag?.id === id ? slimDrag.start + slimDragOffset : slimStarts[id] ?? 0;
+            property var pieceDrag: null
+            property real pieceDragOffset: 0
+            property var pieceDrop: null
+            readonly property var pieceStarts: root.slim ? SlimLayout.place(pieceDrag && pieceDrop ? pieceDrop : slimRegions, pieces, pieceLength, pieceMargin, fit.spacing) : islandPlan.starts
+
+            // Known before any size is, since the islands take room from the icons.
+            readonly property var pieceIds: {
+                if (!root.segments) return [];
+                const out = ["apps"];
+                for (let i = 0; i < (widgetBudget ? dockWidgets.count : 0); ++i)
+                    if (dockWidgets.itemAt(i)?.dockWidgetReady) out.push(dockWidgets.itemAt(i).pluginId);
+                return out.concat("settings");
+            }
+            readonly property var islands: root.segments ? IslandLayout.islands(root.cfg.segmentLayout, pieceIds) : []
+            readonly property int islandCount: islands.filter(island => island.items.some(id => pieceIds.includes(id))).length
+            readonly property var islandMetrics: ({length: pieceLength, margin: pieceMargin, pad: segmentPad, gap: fit.spacing + segmentBreak - 2 * segmentPad, spacing: fit.spacing + widgetBreak})
+            // The island being dragged: { items, index, start, size }, and where it is now.
+            property var islandDrag: null
+            property real islandDragStart: 0
+            readonly property var islandsNow: pieceDrag && pieceDrop ? pieceDrop
+                : islandDrag ? IslandLayout.move(islands, pieces, islandMetrics, islandDrag.index, islandDragStart) : islands
+            readonly property var islandPlan: root.segments ? IslandLayout.place(islandsNow, pieces, islandMetrics, pieceDrag?.id ?? islandDrag?.items[0]) : ({boxes: [], starts: {}, seams: []})
+            function saveIslands(layout, held) {
+                piecesLanding.restart();
+                root.set("segmentLayout", IslandLayout.fix(layout, pieces, islandMetrics, held));
+            }
+            function beginIslandDrag(box) {
+                if (!box || islandDrag || pieceDrag || dragging) return;
+                tipTarget = null;
+                islandDragStart = box.start;
+                islandDrag = {items: box.items, index: box.index, start: box.start, size: box.size};
+            }
+            function updateIslandDrag(moved) {
+                if (!islandDrag) return;
+                const start = Math.max(pieceMargin, Math.min(pieceLength - pieceMargin - islandDrag.size, islandDrag.start + moved));
+                const middle = (pieceLength - islandDrag.size) / 2;
+                islandDragStart = Math.abs(start - middle) < 10 ? middle : start;
+            }
+            function endIslandDrag(keep) {
+                if (!islandDrag) return;
+                if (keep && Math.abs(islandDragStart - islandDrag.start) > 1) saveIslands(islandsNow, islandDrag.items[0]);
+                islandDrag = null;
+                piecesLanding.restart();
+            }
+            function pieceStart(id) {
+                return pieceDrag?.id === id ? pieceDrag.start + pieceDragOffset : pieceStarts[id] ?? 0;
             }
             // Where an item would start along the dock without its move.
             function naturalStart(item) {
@@ -469,57 +517,60 @@ Item {
                 return start;
             }
             // Pieces glide while something is dragged and as it lands; a clock that grows a digit just moves over.
-            readonly property bool slimMoving: !!slimDrag || slimLanding.running
-            Timer { id: slimLanding; interval: 220 }
-            function beginSlimDrag(id) {
-                if (!root.slim || slimDrag || dragging || !(id in slimStarts)) return;
+            readonly property bool piecesMoving: !!pieceDrag || !!islandDrag || piecesLanding.running
+            Timer { id: piecesLanding; interval: 220 }
+            function beginPieceDrag(id) {
+                if (!spread || pieceDrag || islandDrag || dragging || !(id in pieceStarts)) return;
                 tipTarget = null;
-                slimDragOffset = 0;
-                slimDrop = slimRegions;
-                slimDrag = {id, start: slimStarts[id], size: slimPieces.find(piece => piece.id === id).size};
+                pieceDragOffset = 0;
+                pieceDrop = root.slim ? slimRegions : islands;
+                pieceDrag = {id, start: pieceStarts[id], size: pieces.find(piece => piece.id === id).size};
             }
-            function updateSlimDrag(id, translation) {
-                if (slimDrag?.id !== id) return;
-                slimDragOffset = Math.max(-slimDrag.start, Math.min(slimLength - slimDrag.start - slimDrag.size, vertical ? translation.y : translation.x));
-                const next = SlimLayout.drop(slimRegions, slimPieces, id, slimDrag.start + slimDragOffset + slimDrag.size / 2, slimLength, slimMargin, fit.spacing);
-                if (JSON.stringify(next) !== JSON.stringify(slimDrop)) slimDrop = next;
+            function updatePieceDrag(id, translation) {
+                if (pieceDrag?.id !== id) return;
+                pieceDragOffset = Math.max(-pieceDrag.start, Math.min(pieceLength - pieceDrag.start - pieceDrag.size, vertical ? translation.y : translation.x));
+                const middle = pieceDrag.start + pieceDragOffset + pieceDrag.size / 2;
+                const next = root.slim ? SlimLayout.drop(slimRegions, pieces, id, middle, pieceLength, pieceMargin, fit.spacing)
+                    : IslandLayout.drop(islands, pieces, islandMetrics, id, middle, 24);
+                if (JSON.stringify(next) !== JSON.stringify(pieceDrop)) pieceDrop = next;
             }
-            function endSlimDrag(id, keep) {
-                if (slimDrag?.id !== id) return;
-                const next = slimDrop;
-                const changed = JSON.stringify(next) !== JSON.stringify(slimRegions);
-                slimLanding.restart();
-                slimDrag = null;
-                slimDrop = null;
-                if (keep && changed) root.set("slimLayout", next);
+            function endPieceDrag(id, keep) {
+                if (pieceDrag?.id !== id) return;
+                const next = pieceDrop;
+                const changed = keep && JSON.stringify(next) !== JSON.stringify(root.slim ? slimRegions : islands);
+                piecesLanding.restart();
+                if (changed && root.slim) root.set("slimLayout", next);
+                else if (changed) saveIslands(next, id);
+                pieceDrag = null;
+                pieceDrop = null;
             }
             // Where a piece is right now, on its way included.
-            component SlimSpot: QtObject {
+            component PieceSpot: QtObject {
                 id: spot
                 required property string piece
                 property Item item
-                property real at: panel.slimStart(piece)
+                property real at: panel.pieceStart(piece)
                 Behavior on at {
-                    enabled: root.motion && panel.slimMoving && panel.slimDrag?.id !== spot.piece
+                    enabled: root.motion && panel.piecesMoving && panel.pieceDrag?.id !== spot.piece && !panel.islandDrag?.items.includes(spot.piece)
                     NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
                 }
             }
-            readonly property Component slimSpot: Component { SlimSpot {} }
-            readonly property Component slimGrab: Component { SlimGrab {} }
+            readonly property Component pieceSpot: Component { PieceSpot {} }
+            readonly property Component pieceGrab: Component { PieceGrab {} }
             // Drags the piece it is in.
-            component SlimGrab: DragHandler {
+            component PieceGrab: DragHandler {
                 required property string piece
                 target: null
-                enabled: root.slim && !panel.fullscreen
+                enabled: panel.spread && !panel.fullscreen
                 acceptedButtons: Qt.LeftButton
                 cursorShape: Qt.ClosedHandCursor
                 xAxis.enabled: !panel.vertical
                 yAxis.enabled: panel.vertical
-                onActiveTranslationChanged: if (active) panel.updateSlimDrag(piece, activeTranslation)
+                onActiveTranslationChanged: if (active) panel.updatePieceDrag(piece, activeTranslation)
                 onGrabChanged: (transition, point) => {
-                    if (transition === PointerDevice.GrabExclusive) panel.beginSlimDrag(piece);
-                    else if (transition === PointerDevice.UngrabExclusive) panel.endSlimDrag(piece, true);
-                    else if (transition === PointerDevice.CancelGrabExclusive) panel.endSlimDrag(piece, false);
+                    if (transition === PointerDevice.GrabExclusive) panel.beginPieceDrag(piece);
+                    else if (transition === PointerDevice.UngrabExclusive) panel.endPieceDrag(piece, true);
+                    else if (transition === PointerDevice.CancelGrabExclusive) panel.endPieceDrag(piece, false);
                 }
             }
             readonly property var windowsByApp: {
@@ -566,7 +617,7 @@ Item {
             readonly property int segmentBreak: root.segments ? 2 * segmentPad + 3 : 0
             // Room for the hairline between two widgets, which have no background of their own here.
             readonly property int widgetBreak: root.flatTiles ? 8 : 0
-            readonly property int segmentLength: root.segments ? 2 * segmentBreak + widgetBudget.count * widgetBreak + 14 : 0
+            readonly property int segmentLength: root.segments ? Math.max(0, islandCount - 1) * segmentBreak + (widgetBudget.count + (root.cfg.segmentLayout ? 2 : 0)) * widgetBreak + 14 : 0
             readonly property var fit: DockFit.fit((vertical ? screen.height : screen.width) - lengthPadding - segmentLength - widgetBudget.slim,
                 preferredIconSize, root.slim ? Math.min(16, preferredIconSize) : 30,
                 root.slim ? Math.max(3, Commons.Style.bar.iconSlot - preferredIconSize) : root.islands ? 8 : 5,
@@ -671,7 +722,7 @@ Item {
             }
             PanelWindow {
                 id: hint
-                visible: !panel.dragging && !panel.widgetDrag && !panel.slimMoving && !!panel.tipTarget && (panel.tipTarget.hovered || panel.previewWindows.length > 0) && !tipDelay.running && !menu.opened && !overflowMenu.opened && panel.shown
+                visible: !panel.dragging && !panel.widgetDrag && !panel.piecesMoving && !!panel.tipTarget && (panel.tipTarget.hovered || panel.previewWindows.length > 0) && !tipDelay.running && !menu.opened && !overflowMenu.opened && panel.shown
                 color: "transparent"
                 mask: Region {
                     item: hint.previews.length ? hintBody : null
@@ -695,7 +746,7 @@ Item {
                 WlrLayershell.namespace: "orla-preview"
                 WlrLayershell.layer: WlrLayer.Overlay
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                readonly property point center: panel.tipTarget && !panel.slimMoving ? panel.tipTarget.mapToItem(panel.contentItem, panel.tipTarget.width / 2, panel.tipTarget.height / 2) : Qt.point(0, 0)
+                readonly property point center: panel.tipTarget && !panel.piecesMoving ? panel.tipTarget.mapToItem(panel.contentItem, panel.tipTarget.width / 2, panel.tipTarget.height / 2) : Qt.point(0, 0)
                 anchors.left: !panel.vertical || root.cfg.position === "left"
                 anchors.right: panel.vertical && root.cfg.position === "right"
                 anchors.bottom: !panel.vertical && !panel.top
@@ -870,10 +921,12 @@ Item {
                     }
                 }
             }
-            anchors.bottom: vertical ? root.fillEdge : !top
-            anchors.top: vertical ? root.fillEdge : top
-            anchors.left: vertical ? root.cfg.position === "left" : root.fillEdge
-            anchors.right: vertical ? root.cfg.position === "right" : root.fillEdge
+            // With islands anywhere along the edge, the window spans it; the mask below lets the pointer through between them.
+            readonly property bool wholeEdge: root.fillEdge || spread
+            anchors.bottom: vertical ? wholeEdge : !top
+            anchors.top: vertical ? wholeEdge : top
+            anchors.left: vertical ? root.cfg.position === "left" : wholeEdge
+            anchors.right: vertical ? root.cfg.position === "right" : wholeEdge
             readonly property int extent: root.slim ? barExtent : panel.iconSize + (root.omarchyLayout ? 16 : 22) + root.dockExtraThickness
             readonly property int lengthPadding: root.shelfLayout ? 44 : 28
             property real reveal: shown ? 1 : 0
@@ -885,15 +938,33 @@ Item {
                 }
             }
             readonly property bool expanded: shown || reveal > 0
-            implicitWidth: vertical ? (expanded ? extent : 3) : root.fillEdge ? screen.width : Math.min(screen.width, tiles.implicitWidth + lengthPadding)
-            implicitHeight: !vertical ? (expanded ? extent : 3) : root.fillEdge ? screen.height : Math.min(screen.height, tiles.implicitHeight + lengthPadding)
+            implicitWidth: vertical ? (expanded ? extent : 3) : wholeEdge ? screen.width : Math.min(screen.width, tiles.implicitWidth + lengthPadding)
+            implicitHeight: !vertical ? (expanded ? extent : 3) : wholeEdge ? screen.height : Math.min(screen.height, tiles.implicitHeight + lengthPadding)
             exclusiveZone: root.cfg.auto ? 0 : extent
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             color: "transparent"
             WlrLayershell.namespace: "orla-dock"
-            // Let clicks outside the notch reach the windows underneath.
-            mask: Region {
+            // Let clicks outside the notch or the islands reach the windows underneath.
+            Instantiator {
+                id: islandRegions
+                model: root.segments ? panel.islandPlan.boxes.length : 0
+                property var regions: []
+                onObjectAdded: regions = Array.from({length: count}, (_, index) => objectAt(index)).filter(Boolean)
+                onObjectRemoved: regions = Array.from({length: count}, (_, index) => objectAt(index)).filter(Boolean)
+                Region {
+                    required property int index
+                    readonly property var box: panel.islandPlan.boxes[index] ?? {start: 0, size: 0}
+                    x: panel.vertical ? 0 : box.start
+                    y: panel.vertical ? box.start : 0
+                    width: panel.vertical ? panel.width : box.size
+                    height: panel.vertical ? box.size : panel.height
+                }
+            }
+            Region { id: islandMask; regions: islandRegions.regions }
+            mask: root.segments && expanded ? islandMask : dockMask
+            Region {
+                id: dockMask
                 width: root.notch && !panel.vertical ? Math.min(panel.width, tiles.implicitWidth + panel.lengthPadding) : panel.width
                 height: root.notch && panel.vertical ? Math.min(panel.height, tiles.implicitHeight + panel.lengthPadding) : panel.height
                 x: Math.round((panel.width - width) / 2)
@@ -932,8 +1003,7 @@ Item {
                 readonly property color barEnd: root.glassFinish ? Qt.alpha(root.glassBottom, root.glassFill) : Qt.alpha(root.background, root.cfg.glass ? 0.78 : 1)
                 readonly property color neonStart: Qt.tint(root.dockBase, Qt.alpha(root.dockAccent, panel.top || root.cfg.position === "left" ? 0.16 : 0.08))
                 readonly property color neonEnd: Qt.tint(root.dockBase, Qt.alpha(root.dockAccent, panel.top || root.cfg.position === "left" ? 0.08 : 0.16))
-                readonly property real segmentReach: ((panel.vertical ? width : height) - panel.iconSize) / 2
-                visible: panel.reveal > 0
+                                visible: panel.reveal > 0
                 opacity: panel.reveal
                 transform: Translate {
                     x: panel.vertical ? (root.cfg.position === "left" ? -1 : 1) * panel.extent * (1 - panel.reveal) : 0
@@ -1046,9 +1116,117 @@ Item {
                         contentLength: (vertical ? tiles.implicitHeight : tiles.implicitWidth) + 12
                     }
                 }
+                Repeater {
+                    id: islandFaces
+                    // By their first piece, so an island keeps its face while it moves past others.
+                    model: ScriptModel {
+                        objectProp: "key"
+                        values: root.segments ? panel.islandPlan.boxes.map(box => ({key: box.items[0]})) : []
+                    }
+                    Item {
+                        id: island
+                        required property var modelData
+                        readonly property var box: panel.islandPlan.boxes.find(box => box.items.includes(modelData.key)) ?? null
+                        readonly property bool held: !!panel.islandDrag?.items.includes(modelData.key)
+                        property real start: box?.start ?? 0
+                        property real size: box?.size ?? 0
+                        Behavior on start {
+                            enabled: root.motion && panel.piecesMoving && !island.held
+                            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                        }
+                        Behavior on size {
+                            enabled: root.motion && panel.piecesMoving
+                            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                        }
+                        x: panel.vertical ? 0 : start - shelf.x
+                        y: panel.vertical ? start - shelf.y : 0
+                        width: panel.vertical ? shelf.width : size
+                        height: panel.vertical ? size : shelf.height
+                        Loader {
+                            anchors.fill: parent
+                            sourceComponent: barSurface
+                        }
+                        // The rim around the tiles moves the island. A plain MouseArea, since it only gets the presses that
+                        // nothing above wants; a drag handler would compete with the pieces' own.
+                        MouseArea {
+                            id: rim
+                            property real from: 0
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            preventStealing: true
+                            enabled: !panel.fullscreen
+                            // Not there at all where a piece is, so its cursor and its grip do not show over one either.
+                            containmentMask: QtObject {
+                                function contains(point: point): bool {
+                                    const across = panel.vertical ? point.x - rim.width / 2 : point.y - rim.height / 2;
+                                    const at = (panel.vertical ? point.y : point.x) + island.start;
+                                    return point.x >= 0 && point.y >= 0 && point.x < rim.width && point.y < rim.height
+                                        && (Math.abs(across) > panel.iconSize / 2 || !panel.pieces.some(piece => {
+                                            const start = panel.pieceStarts[piece.id];
+                                            return piece.size > 0 && at >= start && at <= start + piece.size;
+                                        }));
+                                }
+                            }
+                            cursorShape: island.held ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                            function along(mouse) {
+                                const at = mapToItem(panel.contentItem, mouse.x, mouse.y);
+                                return panel.vertical ? at.y : at.x;
+                            }
+                            onPressed: mouse => from = along(mouse)
+                            onPositionChanged: mouse => {
+                                if (!pressed) return;
+                                const moved = along(mouse) - from;
+                                if (!island.held && Math.abs(moved) > 6) panel.beginIslandDrag(island.box);
+                                if (island.held) panel.updateIslandDrag(moved);
+                            }
+                            onReleased: panel.endIslandDrag(true)
+                            onCanceled: panel.endIslandDrag(false)
+                        }
+                        // A grip on the edge away from the screen's, as on the file tray.
+                        Rectangle {
+                            readonly property bool far: root.cfg.position === "left" || panel.top
+                            opacity: island.held || root.arranging ? 0.75 : rim.containsMouse ? 0.4 : 0
+                            Behavior on opacity { NumberAnimation { duration: 140 } }
+                            width: panel.vertical ? 2 : 22
+                            height: panel.vertical ? 22 : 2
+                            radius: 1
+                            color: root.dockInk
+                            x: panel.vertical ? (far ? parent.width - 5 : 3) : (parent.width - width) / 2
+                            y: panel.vertical ? (parent.height - height) / 2 : far ? parent.height - 5 : 3
+                        }
+                    }
+                }
+                Repeater {
+                    // Pieces side by side on one island are told apart by a hairline.
+                    model: ScriptModel {
+                        objectProp: "before"
+                        values: root.flatTiles ? panel.islandPlan.seams : []
+                    }
+                    Rectangle {
+                        id: seam
+                        required property var modelData
+                        property real at: Math.floor(panel.islandPlan.seams.find(each => each.before === modelData.before)?.at ?? 0)
+                        Behavior on at {
+                            enabled: root.motion && panel.piecesMoving && !panel.islandDrag?.items.includes(seam.modelData.before)
+                            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                        }
+                        x: panel.vertical ? (parent.width - width) / 2 : at - shelf.x
+                        y: panel.vertical ? at - shelf.y : (parent.height - height) / 2
+                        width: panel.vertical ? panel.iconSize * 0.5 : 1
+                        height: panel.vertical ? 1 : panel.iconSize * 0.5
+                        color: Qt.alpha(root.dockInk, 0.22)
+                    }
+                }
                 Grid {
                     id: tiles
-                    anchors.centerIn: parent
+                    // Spread out, the pieces stand anywhere on the dock, and Qt does not look for what is under the pointer
+                    // outside the bounds of a group: so the groups span the dock then.
+                    readonly property real across: Math.round(((panel.vertical ? parent.width : parent.height) - panel.iconSize) / 2)
+                    anchors.centerIn: panel.spread ? undefined : parent
+                    x: panel.spread && panel.vertical ? across : 0
+                    y: panel.spread && !panel.vertical ? across : 0
+                    width: panel.spread && !panel.vertical ? parent.width : implicitWidth
+                    height: panel.spread && panel.vertical ? parent.height : implicitHeight
                     anchors.verticalCenterOffset: root.shelfLayout && !panel.vertical ? (panel.top ? 3 : -3) : 0
                     anchors.horizontalCenterOffset: root.shelfLayout && panel.vertical ? (root.cfg.position === "left" ? 3 : -3) : 0
                     columns: panel.vertical ? 1 : children.length + 1
@@ -1057,22 +1235,11 @@ Item {
                         id: appGroup
                         width: appTiles.implicitWidth
                         height: appTiles.implicitHeight
-                        SlimSpot { id: appGroupSpot; piece: "apps"; item: appGroup }
-                        readonly property real slimShift: root.slim ? appGroupSpot.at - panel.naturalStart(appGroup) : 0
+                        PieceSpot { id: appGroupSpot; piece: "apps"; item: appGroup }
+                        readonly property real pieceShift: panel.spread ? appGroupSpot.at - panel.naturalStart(appGroup) : 0
                         transform: Translate {
-                            x: panel.vertical ? 0 : appGroup.slimShift
-                            y: panel.vertical ? appGroup.slimShift : 0
-                        }
-                        Loader {
-                            // Behind the tiles, as tall as the dock.
-                            z: -1
-                            anchors.fill: parent
-                            anchors.leftMargin: panel.vertical ? -shelf.segmentReach : -panel.segmentPad
-                            anchors.rightMargin: anchors.leftMargin
-                            anchors.topMargin: panel.vertical ? -panel.segmentPad : -shelf.segmentReach
-                            anchors.bottomMargin: anchors.topMargin
-                            active: root.segments
-                            sourceComponent: barSurface
+                            x: panel.vertical ? 0 : appGroup.pieceShift
+                            y: panel.vertical ? appGroup.pieceShift : 0
                         }
                         Grid {
                             id: appTiles
@@ -1088,7 +1255,7 @@ Item {
                                 padding: 0
                                 hoverEnabled: true
                                 Accessible.name: "Applications"
-                                SlimGrab { piece: "apps" }
+                                PieceGrab { piece: "apps" }
                                 onHoveredChanged: panel.tip(this, hovered)
                                 onClicked: {
                                     panel.tipTarget = null;
@@ -1445,213 +1612,22 @@ Item {
                             }
                         }
                     }
+                    // The widgets' place in the row: they are drawn over it, in a group that can span the dock.
                     Item {
-                        id: widgetGroup
+                        id: widgetSpace
                         visible: panel.widgetBudget.count > 0
                         width: widgetTiles.implicitWidth
                         height: widgetTiles.implicitHeight
-                        Loader {
-                            // Behind the tiles, as tall as the dock.
-                            z: -1
-                            anchors.fill: parent
-                            anchors.leftMargin: panel.vertical ? -shelf.segmentReach : -panel.segmentPad
-                            anchors.rightMargin: anchors.leftMargin
-                            anchors.topMargin: panel.vertical ? -panel.segmentPad : -shelf.segmentReach
-                            anchors.bottomMargin: anchors.topMargin
-                            active: root.segments
-                            sourceComponent: barSurface
-                        }
-                        Grid {
-                            id: widgetTiles
-                            rows: panel.vertical ? -1 : 1
-                            columns: panel.vertical ? 1 : -1
-                            spacing: panel.fit.spacing + panel.widgetBreak
-                            Repeater {
-                                id: dockWidgets
-                                model: plugins
-                                onItemAdded: Qt.callLater(panel.refreshWidgetBudget)
-                                onItemRemoved: Qt.callLater(panel.refreshWidgetBudget)
-                                delegate: Loader {
-                                    id: widgetHost
-                                    required property string pluginId
-                                    required property string widgetUrl
-                                    required property string serviceUrl
-                                    required property string setting
-                                    required property bool defaultOn
-                                    readonly property var service: root.services[pluginId] || null
-                                    active: root.pluginEnabled(setting, defaultOn) && (!serviceUrl || !!service)
-                                    visible: dockWidgetReady
-                                    readonly property bool dockWidgetReady: status === Loader.Ready
-                                    readonly property real dockExtraWidth: item?.dockExtraWidth ?? 0
-                                    readonly property bool compact: root.slim || panel.fit.compact
-                                    readonly property bool slim: root.slim
-                                    // In Slim a widget is an icon, unless it draws itself there, as long as it needs.
-                                    readonly property bool ownsSlim: root.slim && item?.ownsSlim === true
-                                    readonly property real slimExtra: !ownsSlim ? 0 : (item.slimPieces ?? []).reduce((sum, piece) => sum + piece.size, 0)
-                                        + Math.max(0, (panel.vertical ? item.implicitHeight : item.implicitWidth) - panel.preferredIconSize)
-                                    // For a widget that brings pieces of its own: where they go, and how they are dragged.
-                                    readonly property Component slimSpot: panel.slimSpot
-                                    readonly property Component slimGrab: panel.slimGrab
-                                    readonly property real slimAt: widgetSpot.at
-                                    SlimSpot { id: widgetSpot; piece: widgetHost.pluginId; item: widgetHost }
-                                    onSlimExtraChanged: Qt.callLater(panel.refreshWidgetBudget)
-                                    readonly property var coveredBarWidgets: panel.coveredBarWidgets
-                                    // Keep the binding alive when the slim face unloads to restore the original opacity.
-                                    Binding {
-                                        target: widgetHost.item
-                                        property: "opacity"
-                                        when: root.slim && widgetHost.dockWidgetReady && !!slimFace.item?.glyph
-                                        value: 0
-                                        restoreMode: Binding.RestoreBindingOrValue
-                                    }
-                                    // Widgets side by side in one capsule are told apart by a hairline.
-                                    Rectangle {
-                                        visible: root.flatTiles && (panel.vertical ? widgetHost.y : widgetHost.x) > 0
-                                        x: panel.vertical ? (parent.width - width) / 2 : -Math.round(widgetTiles.spacing / 2)
-                                        y: panel.vertical ? -Math.round(widgetTiles.spacing / 2) : (parent.height - height) / 2
-                                        width: panel.vertical ? parent.width * 0.5 : 1
-                                        height: panel.vertical ? 1 : parent.height * 0.5
-                                        color: Qt.alpha(root.dockInk, 0.22)
-                                    }
-                                    // In a segment the capsule is the widget's background; its own face shows on hover and while open.
-                                    Binding {
-                                        target: root.flatTiles && widgetHost.dockWidgetReady && widgetHost.item.keepFace !== true ? widgetHost.item.background ?? null : null
-                                        property: "opacity"
-                                        value: widgetHost.keepOpen || widgetHost.item?.hovered || widgetHost.item?.visualFocus || widgetHost.item?.receiving ? 1 : 0
-                                    }
-                                    Loader {
-                                        id: slimFace
-                                        anchors.fill: parent
-                                        active: root.slim && widgetHost.dockWidgetReady && !widgetHost.ownsSlim
-                                        z: 1
-                                        sourceComponent: SlimWidget { host: widgetHost }
-                                    }
-                                    onDockWidgetReadyChanged: {
-                                        panel.widgetDrag = null;
-                                        Qt.callLater(panel.refreshWidgetBudget);
-                                    }
-                                    onDockExtraWidthChanged: Qt.callLater(panel.refreshWidgetBudget)
-                                    readonly property bool keepOpen: !!item?.keepOpen
-                                    readonly property bool ownsDockDrag: item?.ownsDockDrag === true
-                                    readonly property real reorderShift: root.slim ? widgetSpot.at - panel.naturalStart(widgetHost) : panel.widgetShift(pluginId)
-                                    z: panel.widgetDrag?.source === widgetHost || panel.slimDrag?.id === pluginId ? 3 : 0
-                                    transform: Translate {
-                                        x: panel.vertical ? 0 : widgetHost.reorderShift
-                                        y: panel.vertical ? widgetHost.reorderShift : 0
-                                    }
-                                    Component.onDestruction: if (panel)
-                                        panel.endWidgetDrag(widgetHost, null)
-                                    MouseArea {
-                                        id: reorderGrip
-                                        // A tap on the grip opens the tray. A drag transfers the grab to the reorder handler.
-                                        onClicked: widgetHost.item?.click?.()
-                                        visible: widgetHost.ownsDockDrag && (root.slim || panel.widgetBudget.count > 1)
-                                        anchors.top: parent.top
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        height: root.slim ? Math.min(6, Math.floor(parent.height / 3)) : 10
-                                        z: 1
-                                        hoverEnabled: true
-                                        cursorShape: Qt.OpenHandCursor
-                                        Rectangle {
-                                            anchors.centerIn: parent
-                                            width: 14
-                                            height: 2
-                                            radius: 1
-                                            color: Qt.alpha(widgetHost.ink, reorderGrip.containsMouse ? 0.8 : 0.32)
-                                        }
-                                    }
-                                    DragHandler {
-                                        parent: widgetHost.ownsDockDrag ? reorderGrip : widgetHost
-                                        target: null
-                                        enabled: widgetHost.dockWidgetReady && (root.slim || panel.widgetBudget.count > 1) && !panel.fullscreen
-                                        acceptedButtons: Qt.LeftButton
-                                        cursorShape: Qt.ClosedHandCursor
-                                        xAxis.enabled: !panel.vertical
-                                        yAxis.enabled: panel.vertical
-                                        onActiveTranslationChanged: if (active) {
-                                            if (root.slim) panel.updateSlimDrag(widgetHost.pluginId, activeTranslation);
-                                            else panel.updateWidgetDrag(widgetHost, activeTranslation);
-                                        }
-                                        onGrabChanged: (transition, point) => {
-                                            if (root.slim) {
-                                                if (transition === PointerDevice.GrabExclusive) panel.beginSlimDrag(widgetHost.pluginId);
-                                                else if (transition === PointerDevice.UngrabExclusive) panel.endSlimDrag(widgetHost.pluginId, true);
-                                                else if (transition === PointerDevice.CancelGrabExclusive) panel.endSlimDrag(widgetHost.pluginId, false);
-                                                return;
-                                            }
-                                            if (transition === PointerDevice.GrabExclusive)
-                                                panel.beginWidgetDrag(widgetHost);
-                                            else if (transition === PointerDevice.UngrabExclusive)
-                                                panel.endWidgetDrag(widgetHost, point.scenePosition);
-                                            else if (transition === PointerDevice.CancelGrabExclusive)
-                                                panel.endWidgetDrag(widgetHost, null);
-                                        }
-                                    }
-                                    readonly property var cfg: root.cfg
-                                    readonly property color background: root.background
-                                    readonly property color surface: root.surface
-                                    readonly property color accent: root.focusAccent
-                                    readonly property color ink: root.ink
-                                    readonly property real panelRadius: root.previewDockRounding
-                                    readonly property var omarchyShell: root.shell
-                                    readonly property var barWidgetRegistry: root.barWidgetRegistry
-                                    readonly property bool flatTiles: root.flatTiles
-                                    readonly property bool glass: root.panelGlass
-                                    readonly property real glassOpacity: root.panelGlassFill
-                                    readonly property int edge: panel.iconSize
-                                    readonly property int preferredEdge: panel.preferredIconSize
-                                    readonly property int extent: panel.reach
-                                    readonly property bool vertical: panel.vertical
-                                    readonly property bool leftEdge: cfg.position === "left"
-                                    readonly property bool topEdge: panel.top
-                                    readonly property bool shown: panel.shown
-                                    // Windows, workspaces and monitors as the dock sees them, and the monitor this widget is on.
-                                    readonly property var session: root.state
-                                    readonly property var monitor: panel.monitor
-                                    function appFor(client) { return root.appFor(root.key(client)); }
-                                    function command(...args) { root.cmd(...args); }
-                                    readonly property int screenWidth: panel.screen.width
-                                    readonly property int screenHeight: panel.screen.height
-                                    readonly property int availableWidth: screenWidth - panel.lengthPadding - appGroup.width - endGroup.width - 2 * tiles.spacing
-                                        - widgetTiles.children.reduce((sum, c) => sum + (c !== widgetHost && c.visible && c.width > 0 ? c.width + widgetTiles.spacing : 0), 0)
-                                    function preference(key, fallback) {
-                                        return cfg["plugin." + pluginId + ".config." + key] ?? fallback;
-                                    }
-                                    function savePreference(key, value) {
-                                        if (/^[a-zA-Z0-9_-]+$/.test(key))
-                                            root.set("plugin." + pluginId + ".config." + key, value);
-                                    }
-                                    function set(key, value) { root.set(key, value); }
-                                    function tip(target, show) {
-                                        if (show) panel.tip(target, true);
-                                        else if (panel.tipTarget === target) panel.tipTarget = null;
-                                    }
-                                    onWidgetUrlChanged: setSource(widgetUrl, {host: widgetHost})
-                                }
-                            }
-                        }
                     }
                     Item {
                         id: endGroup
                         width: endTiles.implicitWidth
                         height: endTiles.implicitHeight
-                        SlimSpot { id: endGroupSpot; piece: "settings"; item: endGroup }
-                        readonly property real slimShift: root.slim ? endGroupSpot.at - panel.naturalStart(endGroup) : 0
+                        PieceSpot { id: endGroupSpot; piece: "settings"; item: endGroup }
+                        readonly property real pieceShift: panel.spread ? endGroupSpot.at - panel.naturalStart(endGroup) : 0
                         transform: Translate {
-                            x: panel.vertical ? 0 : endGroup.slimShift
-                            y: panel.vertical ? endGroup.slimShift : 0
-                        }
-                        Loader {
-                            // Behind the tiles, as tall as the dock.
-                            z: -1
-                            anchors.fill: parent
-                            anchors.leftMargin: panel.vertical ? -shelf.segmentReach : -panel.segmentPad
-                            anchors.rightMargin: anchors.leftMargin
-                            anchors.topMargin: panel.vertical ? -panel.segmentPad : -shelf.segmentReach
-                            anchors.bottomMargin: anchors.topMargin
-                            active: root.segments
-                            sourceComponent: barSurface
+                            x: panel.vertical ? 0 : endGroup.pieceShift
+                            y: panel.vertical ? endGroup.pieceShift : 0
                         }
                         Grid {
                             id: endTiles
@@ -1716,13 +1692,250 @@ Item {
                                 width: panel.iconSize
                                 height: width
                                 Accessible.name: "Dock options"
-                                SlimGrab { piece: "settings" }
+                                PieceGrab { piece: "settings" }
                                 onClicked: {
                                     panel.openMenu("", optionsButton);
                                 }
                             }
                         }
                     }
+                }
+                Item {
+                    id: widgetGroup
+                    visible: panel.widgetBudget.count > 0
+                    x: tiles.x + (panel.spread ? 0 : widgetSpace.x)
+                    y: tiles.y + (panel.spread ? 0 : widgetSpace.y)
+                    width: panel.spread && !panel.vertical ? shelf.width : widgetTiles.implicitWidth
+                    height: panel.spread && panel.vertical ? shelf.height : widgetTiles.implicitHeight
+                    Grid {
+                        id: widgetTiles
+                        anchors.fill: panel.spread ? parent : undefined
+                        rows: panel.vertical ? -1 : 1
+                        columns: panel.vertical ? 1 : -1
+                        spacing: panel.fit.spacing + panel.widgetBreak
+                        Repeater {
+                            id: dockWidgets
+                            model: plugins
+                            onItemAdded: Qt.callLater(panel.refreshWidgetBudget)
+                            onItemRemoved: Qt.callLater(panel.refreshWidgetBudget)
+                            delegate: Loader {
+                                id: widgetHost
+                                required property string pluginId
+                                required property string widgetUrl
+                                required property string serviceUrl
+                                required property string setting
+                                required property bool defaultOn
+                                readonly property var service: root.services[pluginId] || null
+                                active: root.pluginEnabled(setting, defaultOn) && (!serviceUrl || !!service)
+                                visible: dockWidgetReady
+                                readonly property bool dockWidgetReady: status === Loader.Ready
+                                readonly property real dockExtraWidth: item?.dockExtraWidth ?? 0
+                                readonly property bool compact: root.slim || panel.fit.compact
+                                readonly property bool slim: root.slim
+                                // In Slim a widget is an icon, unless it draws itself there, as long as it needs.
+                                readonly property bool ownsSlim: root.slim && item?.ownsSlim === true
+                                readonly property real slimExtra: !ownsSlim ? 0 : (item.slimPieces ?? []).reduce((sum, piece) => sum + piece.size, 0)
+                                    + Math.max(0, (panel.vertical ? item.implicitHeight : item.implicitWidth) - panel.preferredIconSize)
+                                // For a widget that brings pieces of its own: where they go, and how they are dragged.
+                                readonly property Component pieceSpot: panel.pieceSpot
+                                readonly property Component pieceGrab: panel.pieceGrab
+                                // The whole dock, to stand them on, and where it begins.
+                                readonly property Item pieceLayer: widgetGroup
+                                readonly property real pieceLayerStart: panel.vertical ? shelf.y : shelf.x
+                                PieceSpot { id: widgetSpot; piece: widgetHost.pluginId; item: widgetHost }
+                                onSlimExtraChanged: Qt.callLater(panel.refreshWidgetBudget)
+                                readonly property var coveredBarWidgets: panel.coveredBarWidgets
+                                // Keep the binding alive when the slim face unloads to restore the original opacity.
+                                Binding {
+                                    target: widgetHost.item
+                                    property: "opacity"
+                                    when: root.slim && widgetHost.dockWidgetReady && !!slimFace.item?.glyph
+                                    value: 0
+                                    restoreMode: Binding.RestoreBindingOrValue
+                                }
+                                // In a segment the capsule is the widget's background; its own face shows on hover and while open.
+                                Binding {
+                                    target: root.flatTiles && widgetHost.dockWidgetReady && widgetHost.item.keepFace !== true ? widgetHost.item.background ?? null : null
+                                    property: "opacity"
+                                    value: widgetHost.keepOpen || widgetHost.item?.hovered || widgetHost.item?.visualFocus || widgetHost.item?.receiving ? 1 : 0
+                                }
+                                Loader {
+                                    id: slimFace
+                                    anchors.fill: parent
+                                    active: root.slim && widgetHost.dockWidgetReady && !widgetHost.ownsSlim
+                                    z: 1
+                                    sourceComponent: SlimWidget { host: widgetHost }
+                                }
+                                onDockWidgetReadyChanged: {
+                                    panel.widgetDrag = null;
+                                    Qt.callLater(panel.refreshWidgetBudget);
+                                }
+                                onDockExtraWidthChanged: Qt.callLater(panel.refreshWidgetBudget)
+                                readonly property bool keepOpen: !!item?.keepOpen
+                                readonly property bool ownsDockDrag: item?.ownsDockDrag === true
+                                readonly property real reorderShift: panel.spread ? widgetSpot.at - panel.naturalStart(widgetHost) : panel.widgetShift(pluginId)
+                                z: panel.widgetDrag?.source === widgetHost || panel.pieceDrag?.id === pluginId ? 3 : 0
+                                transform: Translate {
+                                    x: panel.vertical ? 0 : widgetHost.reorderShift
+                                    y: panel.vertical ? widgetHost.reorderShift : 0
+                                }
+                                Component.onDestruction: if (panel)
+                                    panel.endWidgetDrag(widgetHost, null)
+                                MouseArea {
+                                    id: reorderGrip
+                                    // A tap on the grip opens the tray. A drag transfers the grab to the reorder handler.
+                                    onClicked: widgetHost.item?.click?.()
+                                    visible: widgetHost.ownsDockDrag && (panel.spread || panel.widgetBudget.count > 1)
+                                    anchors.top: parent.top
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    height: root.slim ? Math.min(6, Math.floor(parent.height / 3)) : 10
+                                    z: 1
+                                    hoverEnabled: true
+                                    cursorShape: Qt.OpenHandCursor
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: 14
+                                        height: 2
+                                        radius: 1
+                                        color: Qt.alpha(widgetHost.ink, reorderGrip.containsMouse ? 0.8 : 0.32)
+                                    }
+                                }
+                                DragHandler {
+                                    parent: widgetHost.ownsDockDrag ? reorderGrip : widgetHost
+                                    target: null
+                                    enabled: widgetHost.dockWidgetReady && (panel.spread || panel.widgetBudget.count > 1) && !panel.fullscreen
+                                    acceptedButtons: Qt.LeftButton
+                                    cursorShape: Qt.ClosedHandCursor
+                                    xAxis.enabled: !panel.vertical
+                                    yAxis.enabled: panel.vertical
+                                    onActiveTranslationChanged: if (active) {
+                                        if (panel.spread) panel.updatePieceDrag(widgetHost.pluginId, activeTranslation);
+                                        else panel.updateWidgetDrag(widgetHost, activeTranslation);
+                                    }
+                                    onGrabChanged: (transition, point) => {
+                                        if (panel.spread) {
+                                            if (transition === PointerDevice.GrabExclusive) panel.beginPieceDrag(widgetHost.pluginId);
+                                            else if (transition === PointerDevice.UngrabExclusive) panel.endPieceDrag(widgetHost.pluginId, true);
+                                            else if (transition === PointerDevice.CancelGrabExclusive) panel.endPieceDrag(widgetHost.pluginId, false);
+                                            return;
+                                        }
+                                        if (transition === PointerDevice.GrabExclusive)
+                                            panel.beginWidgetDrag(widgetHost);
+                                        else if (transition === PointerDevice.UngrabExclusive)
+                                            panel.endWidgetDrag(widgetHost, point.scenePosition);
+                                        else if (transition === PointerDevice.CancelGrabExclusive)
+                                            panel.endWidgetDrag(widgetHost, null);
+                                    }
+                                }
+                                readonly property var cfg: root.cfg
+                                readonly property color background: root.background
+                                readonly property color surface: root.surface
+                                readonly property color accent: root.focusAccent
+                                readonly property color ink: root.ink
+                                readonly property real panelRadius: root.previewDockRounding
+                                readonly property var omarchyShell: root.shell
+                                readonly property var barWidgetRegistry: root.barWidgetRegistry
+                                readonly property bool flatTiles: root.flatTiles
+                                readonly property bool glass: root.panelGlass
+                                readonly property real glassOpacity: root.panelGlassFill
+                                readonly property int edge: panel.iconSize
+                                readonly property int preferredEdge: panel.preferredIconSize
+                                readonly property int extent: panel.reach
+                                readonly property bool vertical: panel.vertical
+                                readonly property bool leftEdge: cfg.position === "left"
+                                readonly property bool topEdge: panel.top
+                                readonly property bool shown: panel.shown
+                                // Windows, workspaces and monitors as the dock sees them, and the monitor this widget is on.
+                                readonly property var session: root.state
+                                readonly property var monitor: panel.monitor
+                                function appFor(client) { return root.appFor(root.key(client)); }
+                                function command(...args) { root.cmd(...args); }
+                                readonly property int screenWidth: panel.screen.width
+                                readonly property int screenHeight: panel.screen.height
+                                readonly property int availableWidth: screenWidth - panel.lengthPadding - appGroup.width - endGroup.width - 2 * tiles.spacing
+                                    - widgetTiles.children.reduce((sum, c) => sum + (c !== widgetHost && c.visible && c.width > 0 ? c.width + widgetTiles.spacing : 0), 0)
+                                function preference(key, fallback) {
+                                    return cfg["plugin." + pluginId + ".config." + key] ?? fallback;
+                                }
+                                function savePreference(key, value) {
+                                    if (/^[a-zA-Z0-9_-]+$/.test(key))
+                                        root.set("plugin." + pluginId + ".config." + key, value);
+                                }
+                                function set(key, value) { root.set(key, value); }
+                                function tip(target, show) {
+                                    if (show) panel.tip(target, true);
+                                    else if (panel.tipTarget === target) panel.tipTarget = null;
+                                }
+                                onWidgetUrlChanged: setSource(widgetUrl, {host: widgetHost})
+                            }
+                        }
+                    }
+                }
+            }
+            // Arranging: a cut between two pieces, a link between two islands, and a way out over the options button.
+            component IslandMark: AbstractButton {
+                id: mark
+                required property string glyph
+                required property string tip
+                property real middle: 0
+                property bool strong: false
+                readonly property int size: strong ? panel.iconSize : 22
+                width: size
+                height: size
+                x: panel.vertical ? (panel.width - width) / 2 : middle - width / 2
+                y: panel.vertical ? middle - height / 2 : (panel.height - height) / 2
+                hoverEnabled: true
+                Accessible.name: tip
+                onHoveredChanged: panel.tip(mark, hovered)
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                background: Rectangle {
+                    radius: mark.strong ? 10 : height / 2
+                    color: Qt.tint(root.background, Qt.alpha(root.focusAccent, mark.strong ? 0.45 : mark.hovered ? 0.6 : 0.25))
+                    border.color: Qt.alpha(root.focusAccent, mark.visualFocus || mark.hovered ? 1 : 0.7)
+                }
+                contentItem: Item {
+                    LineIcon {
+                        anchors.centerIn: parent
+                        width: mark.strong ? 18 : 13
+                        height: width
+                        name: mark.glyph
+                        color: root.ink
+                    }
+                }
+            }
+            Item {
+                anchors.fill: parent
+                visible: root.segments && root.arranging && !panel.pieceDrag && !panel.islandDrag
+                Repeater {
+                    model: parent.visible ? panel.islandPlan.seams : []
+                    IslandMark {
+                        required property var modelData
+                        glyph: "scissors"
+                        tip: "Split here"
+                        middle: modelData.at
+                        onClicked: panel.saveIslands(IslandLayout.split(panel.islands, panel.pieces, panel.islandMetrics, modelData.before))
+                    }
+                }
+                Repeater {
+                    model: parent.visible ? panel.islandPlan.boxes.slice(1) : []
+                    IslandMark {
+                        required property var modelData
+                        required property int index
+                        readonly property var last: panel.islandPlan.boxes[index]
+                        glyph: "link"
+                        tip: "Join with the island before"
+                        // Between two that touch, and on the edge of one that stands away.
+                        middle: modelData.start - Math.min(modelData.start - last.start - last.size, 20) / 2
+                        onClicked: panel.saveIslands(IslandLayout.join(panel.islands, panel.pieces, panel.islandMetrics, modelData.items[0]))
+                    }
+                }
+                IslandMark {
+                    strong: true
+                    glyph: "check"
+                    tip: "Done arranging"
+                    middle: panel.pieceStart("settings") + (panel.vertical ? endGroup.height : endGroup.width) - panel.iconSize / 2
+                    onClicked: root.arranging = false
                 }
             }
             FolderStack {
@@ -2028,6 +2241,12 @@ Item {
                 }
                 DockOption {
                     ink: root.ink; accent: root.focusAccent
+                    visible: !panel.selected && root.segments
+                    text: root.arranging ? "Done arranging" : "Arrange islands"
+                    onTriggered: root.arranging = !root.arranging
+                }
+                DockOption {
+                    ink: root.ink; accent: root.focusAccent
                     text: "Dock settings…"
                     onTriggered: root.cmd("settings")
                 }
@@ -2162,7 +2381,11 @@ Item {
                 dockExtraThickness: root.dockExtraThickness
                 color: root.background
                 onEdited: (key, value) => root.set(key, value)
-                onRequested: action => root.cmd(action)
+                arranging: root.arranging
+                onRequested: action => {
+                    if (action === "arrange") root.arranging = !root.arranging;
+                    else root.cmd(action);
+                }
             }
         }
     }

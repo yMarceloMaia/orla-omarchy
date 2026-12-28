@@ -28,6 +28,7 @@ FloatingWindow {
     required property var cfg
     signal edited(string key, var value)
     signal requested(string action)
+    property bool arranging: false
 
     title: "Orla · Settings"
     visible: false
@@ -52,7 +53,7 @@ FloatingWindow {
     readonly property var layouts: [
         {id: "bar", name: "Bar", hint: "One floating background behind all the icons."},
         {id: "islands", name: "Islands", hint: "No background: icons and widgets sit on the wallpaper."},
-        {id: "segments", name: "Segments", hint: "Apps in one capsule, widgets in another."},
+        {id: "segments", name: "Segments", hint: "Islands you can split, join and place along the edge."},
         {id: "shelf", name: "3D Shelf", hint: "Icons stand on a shelf drawn in perspective."},
         {id: "notch", name: "Notch", hint: "Grows out of the screen edge with curved ends."},
         {id: "omarchy", name: "Omarchy", hint: "Runs along the whole edge in the system bar's colors."},
@@ -592,6 +593,33 @@ FloatingWindow {
                                 fallback: 0
                                 from: 0; to: 40; stepSize: 1
                             }
+                        }
+                        SettingsGroup {
+                            visible: page.dockLayout === "segments"
+                            title: "Islands"
+                            SettingsRow {
+                                title: "Split and join"
+                                detail: page.arranging ? "On the dock, the scissors split an island and the link joins two." : "Shows on the dock where islands can be split and joined."
+                                SettingsAction {
+                                    text: page.arranging ? "Done" : "Arrange"
+                                    onClicked: page.requested("arrange")
+                                }
+                            }
+                            SettingsRow {
+                                title: "Three islands in the center"
+                                detail: "Goes back to one for the apps, one for the widgets and one for the options."
+                                SettingsAction {
+                                    text: "Reset"
+                                    enabled: !!page.cfg.segmentLayout
+                                    Accessible.name: "Reset the islands"
+                                    onClicked: page.edited("segmentLayout", null)
+                                }
+                            }
+                        }
+                        SettingsNote {
+                            visible: page.dockLayout === "segments"
+                            Layout.leftMargin: 2
+                            text: "Drag an island by its rim to place it. Drag an item into another island, or to an empty spot for an island of its own. The first icon moves the apps together."
                         }
                         SettingsGroup {
                             visible: page.slim

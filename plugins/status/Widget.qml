@@ -154,7 +154,9 @@ ToolButton {
     // Beside the button rather than in it: a button keeps the pointer from what lies outside its own bounds, and these
     // go all over the dock.
     Item {
-        parent: tile.parent
+        parent: tile.host.pieceLayer ?? tile
+        anchors.fill: parent
+        visible: tile.inline
         Repeater {
             id: slots
             // Keeps the widgets that stay when others come and go: each has watchers of its own to start.
@@ -176,12 +178,12 @@ ToolButton {
                 }
                 property var spot: null
                 Component.onCompleted: {
-                    spot = tile.host.slimSpot.createObject(slot, {piece, item: slot});
-                    tile.host.slimGrab.createObject(slot, {piece});
+                    spot = tile.host.pieceSpot.createObject(slot, {piece, item: slot});
+                    tile.host.pieceGrab.createObject(slot, {piece});
                 }
-                readonly property real along: (spot?.at ?? 0) - tile.host.slimAt + inset
-                x: vertical ? (tile.host.edge - width) / 2 : along
-                y: vertical ? along : (tile.host.edge - height) / 2
+                readonly property real along: (spot?.at ?? 0) - tile.host.pieceLayerStart + inset
+                x: vertical ? (parent.width - width) / 2 : along
+                y: vertical ? along : (parent.height - height) / 2
                 center: tile
                 entry: modelData
                 position: tile.host.vertical ? (tile.host.leftEdge ? "left" : "right") : tile.host.topEdge ? "top" : "bottom"

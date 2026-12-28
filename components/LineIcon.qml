@@ -191,6 +191,29 @@ Canvas {
             c.lineTo(10.6, 4.4);
             c.stroke();
             return;
+        case "scissors":
+            c.arc(4, 4.2, 1.9, 0, Math.PI * 2);
+            c.moveTo(5.9, 11.8);
+            c.arc(4, 11.8, 1.9, 0, Math.PI * 2);
+            c.moveTo(5.5, 5.4);
+            c.lineTo(13.6, 11.6);
+            c.moveTo(5.5, 10.6);
+            c.lineTo(13.6, 4.4);
+            c.stroke();
+            return;
+        case "link":
+            c.moveTo(6.6, 11.2);
+            c.lineTo(4.9, 11.2);
+            c.arc(4.9, 8, 3.2, Math.PI / 2, Math.PI * 1.5);
+            c.lineTo(6.6, 4.8);
+            c.moveTo(9.4, 4.8);
+            c.lineTo(11.1, 4.8);
+            c.arc(11.1, 8, 3.2, -Math.PI / 2, Math.PI / 2);
+            c.lineTo(9.4, 11.2);
+            c.moveTo(5.8, 8);
+            c.lineTo(10.2, 8);
+            c.stroke();
+            return;
         case "dock":
             c.roundedRect(1.8, 2.6, 12.4, 10.8, 2, 2);
             c.moveTo(5, 10.6);

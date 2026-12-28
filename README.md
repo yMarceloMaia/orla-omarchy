@@ -101,7 +101,16 @@ Icons sit directly on the wallpaper, with individual controls for widgets.
 
 ### Segments
 
-The apps share one capsule and the widgets another, with a gap between them.
+The dock splits into islands. It starts with one for the apps, one for the widgets
+and one for the options, together in the center.
+
+- Drag an island by its rim to place it anywhere along the edge. It stays there, at
+  the same relative spot on every monitor.
+- Drag an item into another island, or to an empty spot for an island of its own. The
+  first icon moves the apps together.
+- To split or join at an exact point, right-click the options icon and choose
+  **Arrange islands**. Reset them under **Layout → Islands**.
+
 All finishes, corner rounding and **Depth effect** apply. Widgets drop their own
 background until you hover over or open them. **Raised 3D** keeps it.
 
