@@ -28,6 +28,14 @@ FloatingWindow {
     required property var cfg
     signal edited(string key, var value)
     signal requested(string action)
+    signal shareAgain()
+    // The monitor whose settings show, or none for what they all share.
+    property string monitor: ""
+    required property var monitors
+    property bool customized: false
+    // Settings that are the same on every monitor only show while all of them are chosen.
+    readonly property bool everywhere: !monitor || section === 4
+    onMonitorsChanged: if (!monitors.includes(monitor)) monitor = ""
     property bool arranging: false
 
     title: "Orla · Settings"
@@ -437,17 +445,44 @@ FloatingWindow {
                     }
                 }
             }
-            ColumnLayout {
+            GridLayout {
                 Layout.leftMargin: 2
-                spacing: 2
-                SettingsLabel {
-                    text: page.sections[page.section].name
-                    font.pixelSize: 21
-                    font.weight: Font.DemiBold
+                columns: page.compactLayout ? 1 : 2
+                columnSpacing: 18
+                rowSpacing: 10
+                ColumnLayout {
+                    spacing: 2
+                    SettingsLabel {
+                        text: page.sections[page.section].name
+                        font.pixelSize: 21
+                        font.weight: Font.DemiBold
+                    }
+                    SettingsNote {
+                        text: !page.everywhere ? "Only for the dock on " + page.monitor : page.sections[page.section].hint
+                        font.pixelSize: 13
+                    }
                 }
-                SettingsNote {
-                    text: page.sections[page.section].hint
-                    font.pixelSize: 13
+                RowLayout {
+                    visible: page.monitors.length > 1 && page.section !== 4
+                    spacing: 4
+                    IconButton {
+                        visible: enabled || !page.compactLayout
+                        opacity: enabled ? 1 : 0
+                        enabled: !page.everywhere && page.customized
+                        ink: page.ink
+                        glyph: "restart"
+                        tip: "Same as the other monitors"
+                        Accessible.name: "Use the same settings as the other monitors on " + page.monitor
+                        onClicked: page.shareAgain()
+                    }
+                    SegmentedTabs {
+                        ink: page.ink
+                        tone: page.accent
+                        motion: page.motion
+                        model: [{id: "", label: "All monitors"}, ...page.monitors.map(name => ({id: name, label: name}))]
+                        current: page.monitor
+                        onPicked: id => page.monitor = id
+                    }
                 }
             }
 
@@ -657,6 +692,7 @@ FloatingWindow {
                         Layout.bottomMargin: 24
                         spacing: 18
                         SettingsGroup {
+                            visible: page.everywhere
                             title: "Colors"
                             SettingsChoice {
                                 title: "Theme"
@@ -734,7 +770,7 @@ FloatingWindow {
                             }
                         }
                         SettingsGroup {
-                            title: page.adjustableShape ? "Corners and panels" : "Panels"
+                            title: !page.everywhere ? "Corners" : page.adjustableShape ? "Corners and panels" : "Panels"
                             SettingsRange {
                                 id: roundingSlider
                                 title: "Corner rounding"
@@ -746,6 +782,7 @@ FloatingWindow {
                                 from: 0; to: 36; stepSize: 1
                             }
                             SettingsToggle {
+                                visible: page.everywhere
                                 text: "Panels follow the dock's glass"
                                 detail: "Turn off to give panels a transparency of their own."
                                 checked: page.panelsFollowDock
@@ -754,7 +791,7 @@ FloatingWindow {
                             }
                             SettingsRange {
                                 id: panelGlassSlider
-                                visible: !page.panelsFollowDock
+                                visible: page.everywhere && !page.panelsFollowDock
                                 title: "Panel transparency"
                                 detail: page.blurAvailable ? "0% is solid and the easiest to read."
                                                            : "Panels stay solid while background blur is off in Hyprland."
@@ -783,6 +820,7 @@ FloatingWindow {
                             }
                         }
                         SettingsGroup {
+                            visible: page.everywhere
                             title: "Apps and windows"
                             SettingsToggle {
                                 text: "Mark open apps"
@@ -813,8 +851,10 @@ FloatingWindow {
                             }
                         }
                         SettingsGroup {
+                            visible: page.everywhere || !page.slim
                             title: "Animations"
                             SettingsChoice {
+                                visible: page.everywhere
                                 title: "Minimize effect"
                                 enabled: page.cfg.reduceMotion !== true
                                 opacity: enabled ? 1 : 0.5
@@ -835,13 +875,14 @@ FloatingWindow {
                                 onClicked: page.edited("zoom", checked)
                             }
                             SettingsToggle {
-                                visible: !page.slim
+                                visible: page.everywhere && !page.slim
                                 text: "Bounce on launch"
                                 detail: "An icon bounces when you open its app."
                                 checked: page.cfg.launchAnimation ?? true
                                 onClicked: page.edited("launchAnimation", checked)
                             }
                             SettingsToggle {
+                                visible: page.everywhere
                                 text: "Reduce motion"
                                 detail: "Turns off slides, bounces and other transitions."
                                 checked: page.cfg.reduceMotion ?? false
@@ -864,7 +905,7 @@ FloatingWindow {
                                 required property bool defaultOn
                                 required property var options
                                 readonly property bool enabledInDock: page.cfg[setting] ?? defaultOn
-                                readonly property bool adjustable: enabledInDock && optionList.count > 0
+                                readonly property bool adjustable: enabledInDock && page.everywhere && optionList.count > 0
                                 property bool expanded: false
                                 Layout.fillWidth: true
                                 spacing: 0
@@ -917,7 +958,7 @@ FloatingWindow {
                         }
                     }
                     SettingsGroup {
-                        visible: page.section === 3
+                        visible: page.section === 3 && page.everywhere
                         Layout.bottomMargin: 24
                         title: "Your own"
                         SettingsRow {

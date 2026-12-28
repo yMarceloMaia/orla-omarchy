@@ -9,6 +9,7 @@ import Quickshell.Wayland
 import "DockFit.js" as DockFit
 import "SlimLayout.js" as SlimLayout
 import "IslandLayout.js" as IslandLayout
+import "Monitors.js" as Monitors
 import "components"
 
 // Orla as a service plugin of the Omarchy shell: it runs in that shell's Quickshell process,
@@ -73,7 +74,7 @@ Item {
         set("widgetOrder", order);
         syncPlugins(state.plugins || []);
     }
-    function pluginEnabled(setting, fallback) { return cfg[setting] ?? fallback; }
+    function pluginEnabled(setting, fallback) { return Monitors.anywhere(cfg, setting, fallback); }
     Instantiator {
         model: plugins
         delegate: Loader {
@@ -104,10 +105,11 @@ Item {
     signal overviewSelected(string monitor, string address)
     signal windowMinimized(var client)
     property var cfg: state.cfg
-    readonly property string dockLayout: cfg.dockLayout || (cfg.islands ? "islands" : "bar")
-    readonly property bool islands: dockLayout === "islands"
-    readonly property bool launchMotion: !slim && cfg.launchAnimation === true
-    readonly property bool slim: dockLayout === "slim"
+    // What the monitors share, and what each goes by.
+    readonly property DockLook look: DockLook {
+        cfg: root.cfg
+        visuals: root.state.visuals
+    }
     // The region of Omarchy's bar a widget of it sits in.
     function barRegion(id) {
         for (const [section, entries] of Object.entries(shell?.barConfig?.layout ?? {}))
@@ -115,56 +117,8 @@ Item {
                 return /^left/.test(section) ? "left" : /^center/.test(section) ? "center" : "right";
         return id === "omarchy.workspaces" ? "left" : id === "omarchy.clock" ? "center" : "right";
     }
-    readonly property bool omarchyLayout: slim || dockLayout === "omarchy"
-    readonly property bool notch: dockLayout === "notch"
-    // Capsules side by side: one for the apps, one for the widgets and one for the dock's own buttons.
-    readonly property bool segments: dockLayout === "segments"
-    // Shows where the islands can be split and joined, until it is turned off or the layout changes.
+    // Shows where the islands can be split and joined, until it is turned off.
     property bool arranging: false
-    onSegmentsChanged: arranging = false
-    readonly property bool flatTiles: segments && cfg.tileFill !== "raised"
-    readonly property bool supportsFinish: !islands && !omarchyLayout
-    readonly property bool fillEdge: omarchyLayout || notch || (cfg.fillEdge === true && !islands && !segments)
-    readonly property bool shelfLayout: dockLayout === "shelf"
-    readonly property bool dockDepth: supportsFinish && !notch && cfg.dockDepth === true
-    readonly property int dockExtraThickness: Number.isFinite(cfg.dockExtraThickness)
-        ? Math.max(0, Math.min(40, Math.round(cfg.dockExtraThickness))) : 0
-    readonly property bool neon: supportsFinish && cfg.dockFinish === "neon"
-    readonly property bool paper: supportsFinish && cfg.dockFinish === "paper"
-    readonly property bool glassFinish: supportsFinish && cfg.dockFinish === "glass"
-    readonly property color dockBase: neon ? "#181b27" : paper ? (light ? "#f1efe9" : "#34343a") : background
-    readonly property color dockInk: omarchyLayout ? Commons.Color.bar.text : neon ? "#eef0f7" : ink
-    readonly property color dockAccent: neon && focusAccent.hslLightness < 0.55 ? Qt.lighter(focusAccent, 1.65) : focusAccent
-    readonly property bool light: cfg.appearance === "light" || (cfg.appearance !== "dark" && (state.visuals?.mode ? state.visuals.mode === "light" : Qt.styleHints.colorScheme === Qt.Light))
-    readonly property bool motion: !cfg.reduceMotion && state.visuals?.animations !== false
-    readonly property bool useThemePalette: cfg.appearance === "system" || cfg.appearance === state.visuals?.mode
-    readonly property color background: (useThemePalette && state.visuals?.background) || (light ? "#fafafe" : "#262830")
-    readonly property color ink: (useThemePalette && state.visuals?.foreground) || (light ? "#24252d" : "#f3f3f8")
-    readonly property color surface: Qt.alpha(background, cfg.glass ? 0.96 : 1)
-    readonly property color focusAccent: root.state.visuals?.accent || (light ? "#35589d" : "#96baff")
-    readonly property color outline: light ? "#809598a3" : "#70778090"
-    readonly property real defaultDockRounding: shelfLayout ? 0 : paper ? 10 : 21
-    readonly property real dockRounding: Number.isFinite(cfg.dockRounding)
-        ? Math.max(0, Math.min(36, cfg.dockRounding)) : defaultDockRounding
-    readonly property real previewDockRounding: settingsLoader.item?.visible ? settingsLoader.item.roundingPreview : dockRounding
-    readonly property real glassTransparency: Number.isFinite(cfg.glassTransparency) ? Math.max(0, Math.min(100, cfg.glassTransparency)) : 60
-    readonly property real previewGlassTransparency: settingsLoader.item?.visible ? settingsLoader.item.glassPreviewTransparency : glassTransparency
-    readonly property real glassOpacity: 1 - previewGlassTransparency / 100
-    // Hyprland skips blur behind nearly invisible pixels, so the glass fill keeps a faint floor even at 100%.
-    readonly property real glassFill: Math.max(0.05, glassOpacity)
-    // Panels and menus follow the dock's glass unless they have a transparency of their own, and turn to glass
-    // only where Hyprland blurs (Omarchy's Windows glass turns blur on). They hold text, so by default they stay
-    // a little more solid than the dock.
-    readonly property bool panelsFollowDock: !Number.isFinite(cfg.panelGlassTransparency)
-    readonly property real followedPanelTransparency: !glassFinish && !cfg.glass ? 0 : 100 * (1 - Math.min(0.94, Math.max(0.55, glassOpacity + 0.22)))
-    readonly property real panelGlassTransparency: panelsFollowDock ? followedPanelTransparency : Math.max(0, Math.min(100, cfg.panelGlassTransparency))
-    readonly property real previewPanelTransparency: !panelsFollowDock && settingsLoader.item?.visible ? settingsLoader.item.panelGlassPreviewTransparency : panelGlassTransparency
-    readonly property bool panelGlass: previewPanelTransparency > 0 && !!state.visuals?.blur
-    readonly property real panelGlassFill: Math.max(0.05, 1 - previewPanelTransparency / 100)
-    readonly property color glassTop: Qt.tint(background, Qt.alpha(ink, 0.09))
-    readonly property color glassBottom: background
-    readonly property color glassFace: Qt.darker(background, 1.22)
-    readonly property color glassOutline: Qt.alpha(light ? ink : "white", light ? 0.26 : 0.25)
     // The watcher takes the dock's requests too: it is Python already running, where a new one would add its start-up
     // time to every click.
     function cmd(...args) {
@@ -181,6 +135,11 @@ Item {
         state.cfg = Object.assign({}, state.cfg, {[key]: v});
         if (watcher.running)
             cmd("set", key, JSON.stringify(v));
+    }
+    // For one monitor, where the setting can differ between them, and for all of them otherwise.
+    function setFor(monitor, key, v) {
+        if (monitor && Monitors.canDiffer(key)) set("monitors", Monitors.changed(cfg, monitor, key, v));
+        else set(key, v);
     }
     function withPending(saved) {
         for (const key of Object.keys(pendingSettings))
@@ -244,7 +203,7 @@ Item {
                     const old = byAddress.get(window.address);
                     if (old && !old.parked && window.parked) {
                         root.lastPlacement[window.address] = old;
-                        if (root.motion && !(root.cfg.grassfieldTransitions && window.workspace.name === "special:minimized"))
+                        if (root.look.motion && !(root.cfg.grassfieldTransitions && window.workspace.name === "special:minimized"))
                             root.windowMinimized(old);
                     }
                 }
@@ -264,14 +223,24 @@ Item {
             required property var modelData
             screen: modelData
             property var monitor: root.state.monitors.find(m => m.name === modelData.name)
+            DockLook {
+                id: look
+                readonly property string monitor: panel.modelData.name
+                readonly property bool own: Monitors.customized(root.cfg, monitor)
+                cfg: Monitors.merged(root.cfg, monitor)
+                visuals: root.state.visuals
+                preview: settingsLoader.item?.visible && (settingsLoader.item.monitor || (own ? "" : monitor)) === monitor ? settingsLoader.item : null
+                // A dock with settings of its own keeps what is changed on it to itself.
+                function set(key, v) { root.setFor(own ? monitor : "", key, v); }
+            }
             WindowTransition {
                 id: transition
                 screen: panel.screen
-                accent: root.focusAccent
+                accent: look.focusAccent
                 verticalDock: panel.vertical
-                edge: root.cfg.position || "bottom"
-                style: root.cfg.windowEffect || "swoop"
-                armed: root.motion && !panel.fullscreen
+                edge: look.cfg.position || "bottom"
+                style: look.cfg.windowEffect || "swoop"
+                armed: look.motion && !panel.fullscreen
                 onRestoreReady: address => root.cmd("focus", address)
             }
             Connections {
@@ -283,7 +252,7 @@ Item {
                 }
             }
             function requestWindow(action, ...addresses) {
-                if (root.motion && (action === "cycle" || action === "focus")) {
+                if (look.motion && (action === "cycle" || action === "focus")) {
                     for (const address of addresses) {
                         const parked = root.state.clients.find(w => w.address === address && w.parked);
                         if (!parked) continue;
@@ -300,12 +269,12 @@ Item {
                     }
                 }
                 const minimizing = action === "minimize" || (action === "cycle" && addresses.length === 1 && addresses[0] === root.state.active);
-                if (root.motion && minimizing && addresses.length) {
+                if (look.motion && minimizing && addresses.length) {
                     const client = root.state.clients.find(w => w.address === addresses[0] && !w.parked);
                     const mon = panel.monitor;
                     if (client?.at && client?.size && mon && client.monitor === mon.id &&
                         client.workspace.id === mon.activeWorkspace.id && !panel.fullscreen) {
-                        if (root.cfg.grassfieldTransitions && animateWindow(client, false, true)) return;
+                        if (look.cfg.grassfieldTransitions && animateWindow(client, false, true)) return;
                         const geometry = Qt.rect(client.at[0] - mon.x, client.at[1] - mon.y,
                                                 client.size[0], client.size[1]);
                         transition.prepare(client.address, () => root.cmd("minimize", client.address), geometry);
@@ -322,11 +291,11 @@ Item {
                 const tile = appTiles.children.find(item => item.modelData === key && item.app !== undefined);
                 if (!tile || client.size[0] <= 0 || client.size[1] <= 0) return;
                 const center = tile.mapToItem(panel.contentItem, tile.width / 2, tile.height / 2);
-                const cx = panel.vertical ? (root.cfg.position === "left" ? panel.extent / 2 : panel.screen.width - panel.extent / 2)
+                const cx = panel.vertical ? (look.cfg.position === "left" ? panel.extent / 2 : panel.screen.width - panel.extent / 2)
                                           : (panel.screen.width - panel.width) / 2 + center.x;
                 const cy = panel.vertical ? (panel.screen.height - panel.height) / 2 + center.y : panel.top ? panel.inset + panel.extent / 2 : panel.screen.height - panel.extent / 2;
                 const edge = panel.iconSize;
-                if (useGrassfield && root.cfg.grassfieldTransitions) {
+                if (useGrassfield && look.cfg.grassfieldTransitions) {
                     root.cmd("grassfield-window", restored ? "focus" : "minimize", client.address,
                              String(Math.round(mon.x + cx - edge / 2)), String(Math.round(mon.y + cy - edge / 2)),
                              String(edge), String(edge));
@@ -338,8 +307,8 @@ Item {
                 return true;
             }
             property var wins: root.state.clients.filter(c => monitor && c.origin === monitor.activeWorkspace.id).sort((a, b) => a.address.localeCompare(b.address))
-            readonly property bool vertical: root.cfg.position === "left" || root.cfg.position === "right"
-            readonly property bool top: root.cfg.position === "top"
+            readonly property bool vertical: look.cfg.position === "left" || look.cfg.position === "right"
+            readonly property bool top: look.cfg.position === "top"
             // What already sits between the dock and the top of the screen, such as Omarchy's bar: the compositor puts
             // the dock below it. The space reserved there includes the dock's own, unless it hides.
             readonly property int inset: top ? Math.max(0, (monitor?.reserved?.[1] ?? 0) - exclusiveZone) : 0
@@ -357,13 +326,13 @@ Item {
                 menu.close();
                 overflowMenu.close();
             }
-            property bool shown: !fullscreen && (dragging !== "" || !!widgetDrag || !!pieceDrag || !!islandDrag || root.arranging || !root.cfg.auto || hover.hovered || (previewWindows.length > 0 && !tipDelay.running) || fileDragGrace.running || fileHoverCount > 0 || menu.opened || overflowMenu.opened || widgetTiles.children.some(child => child.keepOpen === true) || stack.opened || resizeSize > 0 || linger.running)
+            property bool shown: !fullscreen && (dragging !== "" || !!widgetDrag || !!pieceDrag || !!islandDrag || root.arranging && look.segments || !look.cfg.auto || hover.hovered || (previewWindows.length > 0 && !tipDelay.running) || fileDragGrace.running || fileHoverCount > 0 || menu.opened || overflowMenu.opened || widgetTiles.children.some(child => child.keepOpen === true) || stack.opened || resizeSize > 0 || linger.running)
             // Windows worth a preview under the pointer: several to choose from, or one that is out of sight.
             readonly property var previewWindows: tipTarget?.windows?.length > 1 || tipTarget?.windows?.[0]?.parked ? tipTarget.windows : []
             property int fileHoverCount: 0
             property int resizeSize: 0
             readonly property int barExtent: Math.max(22, vertical ? Commons.Style.bar.sizeVertical : Commons.Style.bar.sizeHorizontal)
-            readonly property int preferredIconSize: root.slim ? barExtent - 6 : resizeSize || root.cfg.size
+            readonly property int preferredIconSize: look.slim ? barExtent - 6 : resizeSize || look.cfg.size
             readonly property int iconSize: fit.edge
             property var documents: []
             Process {
@@ -377,10 +346,10 @@ Item {
             }
             property string stackPath: ""
             readonly property var recentEntries: {
-                if (!root.cfg.recentApps) return [];
+                if (!look.cfg.recentApps) return [];
                 const running = new Set(root.state.clients.map(c => root.key(c)));
                 const entries = (root.state.recent || []).map(k => root.appFor(k)).filter(Boolean);
-                return entries.filter((e, i) => !running.has(e.id) && !root.cfg.pins.includes(e.id) && entries.findIndex(o => o.id === e.id) === i).slice(0, 3);
+                return entries.filter((e, i) => !running.has(e.id) && !look.cfg.pins.includes(e.id) && entries.findIndex(o => o.id === e.id) === i).slice(0, 3);
             }
             property string dragging: ""
             property int dropIndex: -1
@@ -446,7 +415,7 @@ Item {
             // Slim and Segments spread the dock along the whole edge, in pieces: the apps, each widget and the options
             // button. Slim lays them out in regions like a bar (SlimLayout.js), Segments on islands (IslandLayout.js).
             // The pieces keep their place in the tree and are moved from there to their spot.
-            readonly property bool spread: root.slim || root.segments
+            readonly property bool spread: look.slim || look.segments
             readonly property int pieceMargin: 8
             readonly property int pieceLength: vertical ? height : width
             readonly property var pieces: {
@@ -463,22 +432,22 @@ Item {
                 out.push({id: "settings", size: long(endGroup), home: "right"});
                 return out;
             }
-            readonly property var slimRegions: SlimLayout.regions(root.cfg.slimLayout, pieces)
+            readonly property var slimRegions: SlimLayout.regions(look.cfg.slimLayout, pieces)
             // The piece being dragged: { id, start, size }, how far it has gone, and the layout letting go would give.
             property var pieceDrag: null
             property real pieceDragOffset: 0
             property var pieceDrop: null
-            readonly property var pieceStarts: root.slim ? SlimLayout.place(pieceDrag && pieceDrop ? pieceDrop : slimRegions, pieces, pieceLength, pieceMargin, fit.spacing) : islandPlan.starts
+            readonly property var pieceStarts: look.slim ? SlimLayout.place(pieceDrag && pieceDrop ? pieceDrop : slimRegions, pieces, pieceLength, pieceMargin, fit.spacing) : islandPlan.starts
 
             // Known before any size is, since the islands take room from the icons.
             readonly property var pieceIds: {
-                if (!root.segments) return [];
+                if (!look.segments) return [];
                 const out = ["apps"];
                 for (let i = 0; i < (widgetBudget ? dockWidgets.count : 0); ++i)
                     if (dockWidgets.itemAt(i)?.dockWidgetReady) out.push(dockWidgets.itemAt(i).pluginId);
                 return out.concat("settings");
             }
-            readonly property var islands: root.segments ? IslandLayout.islands(root.cfg.segmentLayout, pieceIds) : []
+            readonly property var islands: look.segments ? IslandLayout.islands(look.cfg.segmentLayout, pieceIds) : []
             readonly property int islandCount: islands.filter(island => island.items.some(id => pieceIds.includes(id))).length
             readonly property var islandMetrics: ({length: pieceLength, margin: pieceMargin, pad: segmentPad, gap: fit.spacing + segmentBreak - 2 * segmentPad, spacing: fit.spacing + widgetBreak})
             // The island being dragged: { items, index, start, size }, and where it is now.
@@ -486,10 +455,10 @@ Item {
             property real islandDragStart: 0
             readonly property var islandsNow: pieceDrag && pieceDrop ? pieceDrop
                 : islandDrag ? IslandLayout.move(islands, pieces, islandMetrics, islandDrag.index, islandDragStart) : islands
-            readonly property var islandPlan: root.segments ? IslandLayout.place(islandsNow, pieces, islandMetrics, pieceDrag?.id ?? islandDrag?.items[0]) : ({boxes: [], starts: {}, seams: []})
+            readonly property var islandPlan: look.segments ? IslandLayout.place(islandsNow, pieces, islandMetrics, pieceDrag?.id ?? islandDrag?.items[0]) : ({boxes: [], starts: {}, seams: []})
             function saveIslands(layout, held) {
                 piecesLanding.restart();
-                root.set("segmentLayout", IslandLayout.fix(layout, pieces, islandMetrics, held));
+                look.set("segmentLayout", IslandLayout.fix(layout, pieces, islandMetrics, held));
             }
             function beginIslandDrag(box) {
                 if (!box || islandDrag || pieceDrag || dragging) return;
@@ -525,23 +494,23 @@ Item {
                 if (!spread || pieceDrag || islandDrag || dragging || !(id in pieceStarts)) return;
                 tipTarget = null;
                 pieceDragOffset = 0;
-                pieceDrop = root.slim ? slimRegions : islands;
+                pieceDrop = look.slim ? slimRegions : islands;
                 pieceDrag = {id, start: pieceStarts[id], size: pieces.find(piece => piece.id === id).size};
             }
             function updatePieceDrag(id, translation) {
                 if (pieceDrag?.id !== id) return;
                 pieceDragOffset = Math.max(-pieceDrag.start, Math.min(pieceLength - pieceDrag.start - pieceDrag.size, vertical ? translation.y : translation.x));
                 const middle = pieceDrag.start + pieceDragOffset + pieceDrag.size / 2;
-                const next = root.slim ? SlimLayout.drop(slimRegions, pieces, id, middle, pieceLength, pieceMargin, fit.spacing)
+                const next = look.slim ? SlimLayout.drop(slimRegions, pieces, id, middle, pieceLength, pieceMargin, fit.spacing)
                     : IslandLayout.drop(islands, pieces, islandMetrics, id, middle, 24);
                 if (JSON.stringify(next) !== JSON.stringify(pieceDrop)) pieceDrop = next;
             }
             function endPieceDrag(id, keep) {
                 if (pieceDrag?.id !== id) return;
                 const next = pieceDrop;
-                const changed = keep && JSON.stringify(next) !== JSON.stringify(root.slim ? slimRegions : islands);
+                const changed = keep && JSON.stringify(next) !== JSON.stringify(look.slim ? slimRegions : islands);
                 piecesLanding.restart();
-                if (changed && root.slim) root.set("slimLayout", next);
+                if (changed && look.slim) look.set("slimLayout", next);
                 else if (changed) saveIslands(next, id);
                 pieceDrag = null;
                 pieceDrop = null;
@@ -553,7 +522,7 @@ Item {
                 property Item item
                 property real at: panel.pieceStart(piece)
                 Behavior on at {
-                    enabled: root.motion && panel.piecesMoving && panel.pieceDrag?.id !== spot.piece && !panel.islandDrag?.items.includes(spot.piece)
+                    enabled: look.motion && panel.piecesMoving && panel.pieceDrag?.id !== spot.piece && !panel.islandDrag?.items.includes(spot.piece)
                     NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
                 }
             }
@@ -585,20 +554,20 @@ Item {
                 return groups;
             }
             function orderedKeys() {
-                const visibleKeys = [...new Set([...root.cfg.pins, ...windowsByApp.keys()])];
-                const saved = root.cfg.order || [];
+                const visibleKeys = [...new Set([...look.cfg.pins, ...windowsByApp.keys()])];
+                const saved = look.cfg.order || [];
                 return [...saved.filter(k => visibleKeys.includes(k)), ...visibleKeys.filter(k => !saved.includes(k))];
             }
             readonly property var dockKeys: orderedKeys()
-            readonly property var folderItems: root.cfg.stacks ? root.cfg.folders : []
-            readonly property var minimizedItems: root.cfg.separateMinimized ? wins.filter(w => w.parked) : []
+            readonly property var folderItems: look.cfg.stacks ? look.cfg.folders : []
+            readonly property var minimizedItems: look.cfg.separateMinimized ? wins.filter(w => w.parked) : []
             property var widgetBudget: ({count: 0, extra: 0, slim: 0})
             // Widgets of Omarchy's bar that an enabled widget stands in for.
             property var coveredBarWidgets: null
             // Omarchy's widgets place their panels as if the dock's window were their bar's, along the whole edge. So it is
             // while there are any, with the dock itself as long as ever in the middle.
             property bool hostsBar: false
-            readonly property bool floats: !root.fillEdge && !spread
+            readonly property bool floats: !look.fillEdge && !spread
             readonly property int floatLength: Math.min(vertical ? screen.height : screen.width, (vertical ? tiles.implicitHeight : tiles.implicitWidth) + lengthPadding)
             function refreshWidgetBudget() {
                 let count = 0;
@@ -624,19 +593,19 @@ Item {
             }
             // Segments: how far a capsule reaches past its tiles, and what each break between capsules adds to the spacing.
             readonly property int segmentPad: 8
-            readonly property int segmentBreak: root.segments ? 2 * segmentPad + 3 : 0
+            readonly property int segmentBreak: look.segments ? 2 * segmentPad + 3 : 0
             // Room for the hairline between two widgets, which have no background of their own here.
-            readonly property int widgetBreak: root.flatTiles ? 8 : 0
-            readonly property int segmentLength: root.segments ? Math.max(0, islandCount - 1) * segmentBreak + (widgetBudget.count + (root.cfg.segmentLayout ? 2 : 0)) * widgetBreak + 14 : 0
+            readonly property int widgetBreak: look.flatTiles ? 8 : 0
+            readonly property int segmentLength: look.segments ? Math.max(0, islandCount - 1) * segmentBreak + (widgetBudget.count + (look.cfg.segmentLayout ? 2 : 0)) * widgetBreak + 14 : 0
             readonly property var fit: DockFit.fit((vertical ? screen.height : screen.width) - lengthPadding - segmentLength - widgetBudget.slim,
-                preferredIconSize, root.slim ? Math.min(16, preferredIconSize) : 30,
-                root.slim ? Math.max(3, Commons.Style.bar.iconSlot - preferredIconSize) : root.islands ? 8 : 5,
-                widgetBudget.count, vertical || root.slim ? 0 : widgetBudget.extra,
+                preferredIconSize, look.slim ? Math.min(16, preferredIconSize) : 30,
+                look.slim ? Math.max(3, Commons.Style.bar.iconSlot - preferredIconSize) : look.islands ? 8 : 5,
+                widgetBudget.count, vertical || look.slim ? 0 : widgetBudget.extra,
                 dockKeys.length + recentEntries.length + folderItems.length + minimizedItems.length)
             readonly property var displayedItems: {
                 const focused = wins.find(w => !w.parked && w.address === root.state.active);
                 const focusedKey = focused ? root.key(focused) : "";
-                const priority = [...new Set([...(focusedKey ? [focusedKey] : []), ...root.cfg.pins, ...dockKeys])];
+                const priority = [...new Set([...(focusedKey ? [focusedKey] : []), ...look.cfg.pins, ...dockKeys])];
                 const allowed = new Set(priority.slice(0, fit.slots));
                 const apps = dockKeys.filter(key => allowed.has(key));
                 const folderSlots = Math.max(0, fit.slots - apps.length);
@@ -684,8 +653,8 @@ Item {
                 keys.splice(destination, 0, key);
                 // Keep the slots of apps that are currently on other workspaces.
                 let next = 0;
-                const merged = (root.cfg.order || []).map(k => keys.includes(k) ? keys[next++] : k);
-                root.set("order", merged.concat(keys.slice(next)));
+                const merged = (look.cfg.order || []).map(k => keys.includes(k) ? keys[next++] : k);
+                look.set("order", merged.concat(keys.slice(next)));
             }
             function endDrag() {
                 dragging = "";
@@ -743,8 +712,8 @@ Item {
                 readonly property int cardWidth: Math.min(286, Math.floor((availableWidth - 18 - (columns - 1) * 8) / columns))
                 readonly property int thumbnailHeight: Math.max(90, Math.min(166, Math.round(cardWidth * 0.60), panel.screen.height - 124))
                 readonly property bool scrollable: previews.length > columns
-                readonly property color muted: Qt.alpha(root.ink, 0.7)
-                readonly property color shelf: Qt.tint(root.background, Qt.alpha(root.ink, 0.045))
+                readonly property color muted: Qt.alpha(look.ink, 0.7)
+                readonly property color shelf: Qt.tint(look.background, Qt.alpha(look.ink, 0.045))
                 implicitWidth: previews.length ? columns * cardWidth + (columns - 1) * 8 + 18 : Math.min(280, label.implicitWidth + 20)
                 implicitHeight: previews.length ? thumbnailHeight + 82 + (scrollable ? 10 : 0) : 28
                 Connections {
@@ -757,8 +726,8 @@ Item {
                 WlrLayershell.layer: WlrLayer.Overlay
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 readonly property point center: panel.tipTarget && !panel.piecesMoving ? panel.tipTarget.mapToItem(panel.contentItem, panel.tipTarget.width / 2, panel.tipTarget.height / 2) : Qt.point(0, 0)
-                anchors.left: !panel.vertical || root.cfg.position === "left"
-                anchors.right: panel.vertical && root.cfg.position === "right"
+                anchors.left: !panel.vertical || look.cfg.position === "left"
+                anchors.right: panel.vertical && look.cfg.position === "right"
                 anchors.bottom: !panel.vertical && !panel.top
                 anchors.top: panel.vertical || panel.top
                 margins.bottom: panel.vertical || panel.top ? 0 : panel.reach - 4
@@ -779,8 +748,8 @@ Item {
                     }
                     anchors.fill: parent
                     radius: hint.previews.length ? 14 : 9
-                    color: hint.previews.length ? hint.shelf : root.surface
-                    border.color: root.outline
+                    color: hint.previews.length ? hint.shelf : look.surface
+                    border.color: look.outline
                     Text {
                         id: label
                         visible: !hint.previews.length
@@ -790,7 +759,7 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
-                        color: root.ink
+                        color: look.ink
                         text: panel.tipTarget?.Accessible.name || ""
                     }
                     ColumnLayout {
@@ -811,7 +780,7 @@ Item {
                                 text: label.text
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
-                                color: root.ink
+                                color: look.ink
                                 font.pixelSize: 13
                                 font.weight: Font.DemiBold
                             }
@@ -854,8 +823,8 @@ Item {
                                 width: hint.cardWidth
                                 height: hint.thumbnailHeight + 36
                                 radius: 10
-                                color: Qt.tint(hint.shelf, Qt.alpha(focused ? root.focusAccent : root.ink, cardHover.hovered ? 0.13 : 0.07))
-                                border.color: focused || cardHover.hovered ? root.focusAccent : Qt.alpha(root.ink, 0.13)
+                                color: Qt.tint(hint.shelf, Qt.alpha(focused ? look.focusAccent : look.ink, cardHover.hovered ? 0.13 : 0.07))
+                                border.color: focused || cardHover.hovered ? look.focusAccent : Qt.alpha(look.ink, 0.13)
                                 border.width: focused ? 2 : 1
                                 HoverHandler { id: cardHover }
                                 RowLayout {
@@ -872,7 +841,7 @@ Item {
                                         text: card.modelData.title || label.text
                                         textFormat: Text.PlainText
                                         elide: Text.ElideRight
-                                        color: root.ink
+                                        color: look.ink
                                         font.pixelSize: 12
                                         font.weight: card.focused ? Font.DemiBold : Font.Medium
                                         verticalAlignment: Text.AlignVCenter
@@ -894,15 +863,15 @@ Item {
                                         rightPadding: 7
                                         contentItem: Text {
                                             text: previewWindowAction.text
-                                            color: root.ink
+                                            color: look.ink
                                             font.pixelSize: card.modelData.parked ? 11 : 10
                                             font.weight: card.modelData.parked ? Font.DemiBold : Font.Normal
                                         }
                                         background: Rectangle {
                                             radius: 6
                                             // What a minimized window is waiting for.
-                                            color: card.modelData.parked ? Qt.alpha(root.focusAccent, previewWindowAction.hovered ? 0.5 : 0.3)
-                                                : Qt.alpha(root.ink, previewWindowAction.hovered ? 0.16 : 0.07)
+                                            color: card.modelData.parked ? Qt.alpha(look.focusAccent, previewWindowAction.hovered ? 0.5 : 0.3)
+                                                : Qt.alpha(look.ink, previewWindowAction.hovered ? 0.16 : 0.07)
                                         }
                                         onClicked: {
                                             panel.requestWindow(card.modelData.parked ? "focus" : "minimize", card.modelData.address);
@@ -932,16 +901,16 @@ Item {
                 }
             }
             // With islands anywhere along the edge, the window spans it; the mask below lets the pointer through between them.
-            readonly property bool wholeEdge: root.fillEdge || spread || hostsBar
+            readonly property bool wholeEdge: look.fillEdge || spread || hostsBar
             anchors.bottom: vertical ? wholeEdge : !top
             anchors.top: vertical ? wholeEdge : top
-            anchors.left: vertical ? root.cfg.position === "left" : wholeEdge
-            anchors.right: vertical ? root.cfg.position === "right" : wholeEdge
-            readonly property int extent: root.slim ? barExtent : panel.iconSize + (root.omarchyLayout ? 16 : 22) + root.dockExtraThickness
-            readonly property int lengthPadding: root.shelfLayout ? 44 : 28
+            anchors.left: vertical ? look.cfg.position === "left" : wholeEdge
+            anchors.right: vertical ? look.cfg.position === "right" : wholeEdge
+            readonly property int extent: look.slim ? barExtent : panel.iconSize + (look.omarchyLayout ? 16 : 22) + look.dockExtraThickness
+            readonly property int lengthPadding: look.shelfLayout ? 44 : 28
             property real reveal: shown ? 1 : 0
             Behavior on reveal {
-                enabled: root.motion && root.cfg.auto && !panel.fullscreen
+                enabled: look.motion && look.cfg.auto && !panel.fullscreen
                 NumberAnimation {
                     duration: 170
                     easing.type: Easing.OutCubic
@@ -950,7 +919,7 @@ Item {
             readonly property bool expanded: shown || reveal > 0
             implicitWidth: vertical ? (expanded ? extent : 3) : wholeEdge ? screen.width : Math.min(screen.width, tiles.implicitWidth + lengthPadding)
             implicitHeight: !vertical ? (expanded ? extent : 3) : wholeEdge ? screen.height : Math.min(screen.height, tiles.implicitHeight + lengthPadding)
-            exclusiveZone: root.cfg.auto ? 0 : extent
+            exclusiveZone: look.cfg.auto ? 0 : extent
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             color: "transparent"
@@ -958,7 +927,7 @@ Item {
             // Let clicks outside the notch or the islands reach the windows underneath.
             Instantiator {
                 id: islandRegions
-                model: root.segments ? panel.islandPlan.boxes.length : 0
+                model: look.segments ? panel.islandPlan.boxes.length : 0
                 property var regions: []
                 onObjectAdded: regions = Array.from({length: count}, (_, index) => objectAt(index)).filter(Boolean)
                 onObjectRemoved: regions = Array.from({length: count}, (_, index) => objectAt(index)).filter(Boolean)
@@ -972,10 +941,10 @@ Item {
                 }
             }
             Region { id: islandMask; regions: islandRegions.regions }
-            mask: root.segments && expanded ? islandMask : dockMask
+            mask: look.segments && expanded ? islandMask : dockMask
             Region {
                 id: dockMask
-                readonly property bool fitted: root.notch || panel.hostsBar && panel.floats
+                readonly property bool fitted: look.notch || panel.hostsBar && panel.floats
                 width: fitted && !panel.vertical ? Math.min(panel.width, panel.floatLength) : panel.width
                 height: fitted && panel.vertical ? Math.min(panel.height, panel.floatLength) : panel.height
                 x: Math.round((panel.width - width) / 2)
@@ -1005,25 +974,25 @@ Item {
             Item {
                 id: shelf
                 anchors.fill: parent
-                anchors.margins: root.omarchyLayout || root.notch ? 0 : 3
+                anchors.margins: look.omarchyLayout || look.notch ? 0 : 3
                 readonly property real around: panel.hostsBar && panel.floats ? Math.round(((panel.vertical ? panel.height : panel.width) - panel.floatLength) / 2) : 0
-                anchors.leftMargin: root.fillEdge && !panel.vertical ? 0 : anchors.margins + (panel.vertical ? 0 : around)
+                anchors.leftMargin: look.fillEdge && !panel.vertical ? 0 : anchors.margins + (panel.vertical ? 0 : around)
                 anchors.rightMargin: anchors.leftMargin
-                anchors.topMargin: root.fillEdge && panel.vertical ? 0 : anchors.margins + (panel.vertical ? around : 0)
+                anchors.topMargin: look.fillEdge && panel.vertical ? 0 : anchors.margins + (panel.vertical ? around : 0)
                 anchors.bottomMargin: anchors.topMargin
-                readonly property color barStart: root.glassFinish ? Qt.alpha(root.glassTop, root.glassFill) : Qt.alpha(Qt.tint(root.background, Qt.alpha(root.ink, 0.09)), root.cfg.glass ? 0.84 : 1)
-                readonly property color barEnd: root.glassFinish ? Qt.alpha(root.glassBottom, root.glassFill) : Qt.alpha(root.background, root.cfg.glass ? 0.78 : 1)
-                readonly property color neonStart: Qt.tint(root.dockBase, Qt.alpha(root.dockAccent, panel.top || root.cfg.position === "left" ? 0.16 : 0.08))
-                readonly property color neonEnd: Qt.tint(root.dockBase, Qt.alpha(root.dockAccent, panel.top || root.cfg.position === "left" ? 0.08 : 0.16))
+                readonly property color barStart: look.glassFinish ? Qt.alpha(look.glassTop, look.glassFill) : Qt.alpha(Qt.tint(look.background, Qt.alpha(look.ink, 0.09)), look.cfg.glass ? 0.84 : 1)
+                readonly property color barEnd: look.glassFinish ? Qt.alpha(look.glassBottom, look.glassFill) : Qt.alpha(look.background, look.cfg.glass ? 0.78 : 1)
+                readonly property color neonStart: Qt.tint(look.dockBase, Qt.alpha(look.dockAccent, panel.top || look.cfg.position === "left" ? 0.16 : 0.08))
+                readonly property color neonEnd: Qt.tint(look.dockBase, Qt.alpha(look.dockAccent, panel.top || look.cfg.position === "left" ? 0.08 : 0.16))
                                 visible: panel.reveal > 0
                 opacity: panel.reveal
                 transform: Translate {
-                    x: panel.vertical ? (root.cfg.position === "left" ? -1 : 1) * panel.extent * (1 - panel.reveal) : 0
+                    x: panel.vertical ? (look.cfg.position === "left" ? -1 : 1) * panel.extent * (1 - panel.reveal) : 0
                     y: panel.vertical ? 0 : (panel.top ? -1 : 1) * panel.extent * (1 - panel.reveal)
                 }
                 Rectangle {
                     anchors.fill: parent
-                    visible: root.omarchyLayout
+                    visible: look.omarchyLayout
                     color: Commons.Color.bar.background
                 }
                 // The dock's surface in its finish: one for the whole bar, or one behind each segment.
@@ -1031,9 +1000,9 @@ Item {
                     id: barSurface
                     Item {
                         id: bar
-                        readonly property real radius: Math.min(root.previewDockRounding, width / 2, height / 2)
+                        readonly property real radius: Math.min(look.previewDockRounding, width / 2, height / 2)
                         Repeater {
-                            model: root.neon ? [0.07, 0.12, 0.23] : []
+                            model: look.neon ? [0.07, 0.12, 0.23] : []
                             delegate: Rectangle {
                                 required property int index
                                 required property real modelData
@@ -1042,28 +1011,28 @@ Item {
                                 radius: bar.radius > 0 ? Math.max(0, bar.radius - anchors.margins) : 0
                                 color: "transparent"
                                 border.width: 2
-                                border.color: Qt.alpha(root.dockAccent, modelData)
+                                border.color: Qt.alpha(look.dockAccent, modelData)
                             }
                         }
                         Rectangle {
                             anchors.fill: parent
-                            anchors.margins: root.neon ? 3 : 0
+                            anchors.margins: look.neon ? 3 : 0
                             radius: bar.radius > 0 ? Math.max(0, bar.radius - anchors.margins) : 0
-                            color: root.dockBase
-                            gradient: root.paper ? null : root.neon ? neonGradient : shelfGradient
-                            border.color: root.neon ? Qt.tint(root.dockAccent, Qt.alpha("white", 0.36)) :
-                                root.dockDepth ? Qt.alpha(root.ink, 0.16) :
-                                root.paper ? Qt.alpha(root.ink, 0.20) : root.glassFinish ? root.glassOutline : root.outline
+                            color: look.dockBase
+                            gradient: look.paper ? null : look.neon ? neonGradient : shelfGradient
+                            border.color: look.neon ? Qt.tint(look.dockAccent, Qt.alpha("white", 0.36)) :
+                                look.dockDepth ? Qt.alpha(look.ink, 0.16) :
+                                look.paper ? Qt.alpha(look.ink, 0.20) : look.glassFinish ? look.glassOutline : look.outline
                             Gradient {
                                 id: neonGradient
                                 orientation: panel.vertical ? Gradient.Horizontal : Gradient.Vertical
                                 GradientStop { position: 0; color: shelf.neonStart }
-                                GradientStop { position: 0.5; color: root.dockBase }
+                                GradientStop { position: 0.5; color: look.dockBase }
                                 GradientStop { position: 1; color: shelf.neonEnd }
                             }
                             Gradient {
                                 id: shelfGradient
-                                orientation: root.glassFinish && panel.vertical ? Gradient.Horizontal : Gradient.Vertical
+                                orientation: look.glassFinish && panel.vertical ? Gradient.Horizontal : Gradient.Vertical
                                 GradientStop {
                                     position: 0; color: shelf.barStart
                                 }
@@ -1072,58 +1041,58 @@ Item {
                                 }
                             }
                             Rectangle {
-                                visible: !root.paper && !root.neon && !root.dockDepth
+                                visible: !look.paper && !look.neon && !look.dockDepth
                                 anchors.fill: parent
                                 anchors.margins: 1
                                 radius: Math.max(0, parent.radius - 1)
                                 color: "transparent"
-                                border.color: root.glassFinish ? "#30ffffff" : "#25ffffff"
+                                border.color: look.glassFinish ? "#30ffffff" : "#25ffffff"
                             }
                             DockSide {
-                                visible: root.dockDepth
+                                visible: look.dockDepth
                                 vertical: panel.vertical
-                                leftEdge: root.cfg.position === "left"
+                                leftEdge: look.cfg.position === "left"
                                 topEdge: panel.top
                                 radius: parent.radius
-                                color: Qt.darker(root.dockBase, 1.45)
+                                color: Qt.darker(look.dockBase, 1.45)
                             }
                         }
                     }
                 }
                 Loader {
                     anchors.fill: parent
-                    active: root.dockLayout === "bar"
+                    active: look.dockLayout === "bar"
                     sourceComponent: barSurface
                 }
                 Loader {
-                    active: root.shelfLayout
+                    active: look.shelfLayout
                     anchors.fill: parent
                     sourceComponent: DockShelf {
                         vertical: panel.vertical
-                        leftEdge: root.cfg.position === "left"
+                        leftEdge: look.cfg.position === "left"
                         topEdge: panel.top
-                        depth: 21 + root.dockExtraThickness
-                        raisedEdge: root.dockDepth
-                        rounding: root.previewDockRounding
-                        neon: root.neon
-                        rearColor: root.glassFinish ? Qt.alpha(root.glassTop, root.glassFill) : Qt.tint(root.dockBase,
-                            Qt.alpha(root.neon ? root.dockAccent : root.dockInk, root.paper ? 0.015 : root.neon ? 0.22 : 0.13))
-                        frontColor: root.glassFinish ? Qt.alpha(root.glassBottom, root.glassFill) : root.dockBase
-                        faceColor: root.glassFinish ? Qt.alpha(root.glassFace, root.glassFill) : Qt.darker(root.dockBase, 1.22)
-                        edgeColor: root.glassFinish ? root.glassOutline :
-                            root.neon ? root.dockAccent : Qt.alpha(root.dockInk, root.paper ? 0.22 : 0.44)
+                        depth: 21 + look.dockExtraThickness
+                        raisedEdge: look.dockDepth
+                        rounding: look.previewDockRounding
+                        neon: look.neon
+                        rearColor: look.glassFinish ? Qt.alpha(look.glassTop, look.glassFill) : Qt.tint(look.dockBase,
+                            Qt.alpha(look.neon ? look.dockAccent : look.dockInk, look.paper ? 0.015 : look.neon ? 0.22 : 0.13))
+                        frontColor: look.glassFinish ? Qt.alpha(look.glassBottom, look.glassFill) : look.dockBase
+                        faceColor: look.glassFinish ? Qt.alpha(look.glassFace, look.glassFill) : Qt.darker(look.dockBase, 1.22)
+                        edgeColor: look.glassFinish ? look.glassOutline :
+                            look.neon ? look.dockAccent : Qt.alpha(look.dockInk, look.paper ? 0.22 : 0.44)
                     }
                 }
                 Loader {
                     anchors.fill: parent
-                    active: root.notch
+                    active: look.notch
                     sourceComponent: DockNotch {
-                        horizontal: panel.vertical && (root.glassFinish || root.neon)
-                        colors: root.paper ? [root.dockBase, root.dockBase]
-                            : root.neon ? [shelf.neonStart, root.dockBase, shelf.neonEnd]
+                        horizontal: panel.vertical && (look.glassFinish || look.neon)
+                        colors: look.paper ? [look.dockBase, look.dockBase]
+                            : look.neon ? [shelf.neonStart, look.dockBase, shelf.neonEnd]
                             : [shelf.barStart, shelf.barEnd]
                         vertical: panel.vertical
-                        leftEdge: root.cfg.position === "left"
+                        leftEdge: look.cfg.position === "left"
                         topEdge: panel.top
                         contentLength: (vertical ? tiles.implicitHeight : tiles.implicitWidth) + 12
                     }
@@ -1133,7 +1102,7 @@ Item {
                     // By their first piece, so an island keeps its face while it moves past others.
                     model: ScriptModel {
                         objectProp: "key"
-                        values: root.segments ? panel.islandPlan.boxes.map(box => ({key: box.items[0]})) : []
+                        values: look.segments ? panel.islandPlan.boxes.map(box => ({key: box.items[0]})) : []
                     }
                     Item {
                         id: island
@@ -1143,11 +1112,11 @@ Item {
                         property real start: box?.start ?? 0
                         property real size: box?.size ?? 0
                         Behavior on start {
-                            enabled: root.motion && panel.piecesMoving && !island.held
+                            enabled: look.motion && panel.piecesMoving && !island.held
                             NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
                         }
                         Behavior on size {
-                            enabled: root.motion && panel.piecesMoving
+                            enabled: look.motion && panel.piecesMoving
                             NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
                         }
                         x: panel.vertical ? 0 : start - shelf.x
@@ -1196,13 +1165,13 @@ Item {
                         }
                         // A grip on the edge away from the screen's, as on the file tray.
                         Rectangle {
-                            readonly property bool far: root.cfg.position === "left" || panel.top
+                            readonly property bool far: look.cfg.position === "left" || panel.top
                             opacity: island.held || root.arranging ? 0.75 : rim.containsMouse ? 0.4 : 0
                             Behavior on opacity { NumberAnimation { duration: 140 } }
                             width: panel.vertical ? 2 : 22
                             height: panel.vertical ? 22 : 2
                             radius: 1
-                            color: root.dockInk
+                            color: look.dockInk
                             x: panel.vertical ? (far ? parent.width - 5 : 3) : (parent.width - width) / 2
                             y: panel.vertical ? (parent.height - height) / 2 : far ? parent.height - 5 : 3
                         }
@@ -1212,21 +1181,21 @@ Item {
                     // Pieces side by side on one island are told apart by a hairline.
                     model: ScriptModel {
                         objectProp: "before"
-                        values: root.flatTiles ? panel.islandPlan.seams : []
+                        values: look.flatTiles ? panel.islandPlan.seams : []
                     }
                     Rectangle {
                         id: seam
                         required property var modelData
                         property real at: Math.floor(panel.islandPlan.seams.find(each => each.before === modelData.before)?.at ?? 0)
                         Behavior on at {
-                            enabled: root.motion && panel.piecesMoving && !panel.islandDrag?.items.includes(seam.modelData.before)
+                            enabled: look.motion && panel.piecesMoving && !panel.islandDrag?.items.includes(seam.modelData.before)
                             NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
                         }
                         x: panel.vertical ? (parent.width - width) / 2 : at - shelf.x
                         y: panel.vertical ? at - shelf.y : (parent.height - height) / 2
                         width: panel.vertical ? panel.iconSize * 0.5 : 1
                         height: panel.vertical ? 1 : panel.iconSize * 0.5
-                        color: Qt.alpha(root.dockInk, 0.22)
+                        color: Qt.alpha(look.dockInk, 0.22)
                     }
                 }
                 Grid {
@@ -1239,8 +1208,8 @@ Item {
                     y: panel.spread && !panel.vertical ? across : 0
                     width: panel.spread && !panel.vertical ? parent.width : implicitWidth
                     height: panel.spread && panel.vertical ? parent.height : implicitHeight
-                    anchors.verticalCenterOffset: root.shelfLayout && !panel.vertical ? (panel.top ? 3 : -3) : 0
-                    anchors.horizontalCenterOffset: root.shelfLayout && panel.vertical ? (root.cfg.position === "left" ? 3 : -3) : 0
+                    anchors.verticalCenterOffset: look.shelfLayout && !panel.vertical ? (panel.top ? 3 : -3) : 0
+                    anchors.horizontalCenterOffset: look.shelfLayout && panel.vertical ? (look.cfg.position === "left" ? 3 : -3) : 0
                     columns: panel.vertical ? 1 : children.length + 1
                     spacing: panel.fit.spacing + panel.segmentBreak
                     Item {
@@ -1274,20 +1243,20 @@ Item {
                                     Quickshell.execDetached(["omarchy", "menu", "summon", "apps"]);
                                 }
                                 background: Rectangle {
-                                    radius: root.omarchyLayout ? 0 : Math.round(appsButton.width * 0.23)
-                                    color: Qt.alpha(root.dockInk, appsButton.down ? 0.18 : appsButton.hovered ? 0.12 : root.omarchyLayout || root.flatTiles ? 0 : 0.06)
-                                    border.color: appsButton.visualFocus ? root.dockAccent : root.omarchyLayout || root.flatTiles ? "transparent" : Qt.alpha(root.dockInk, 0.14)
+                                    radius: look.omarchyLayout ? 0 : Math.round(appsButton.width * 0.23)
+                                    color: Qt.alpha(look.dockInk, appsButton.down ? 0.18 : appsButton.hovered ? 0.12 : look.omarchyLayout || look.flatTiles ? 0 : 0.06)
+                                    border.color: appsButton.visualFocus ? look.dockAccent : look.omarchyLayout || look.flatTiles ? "transparent" : Qt.alpha(look.dockInk, 0.14)
                                 }
                                 contentItem: Item {
                                     TileRelief {
                                         anchors.fill: parent
-                                        visible: !root.slim && root.cfg.tileFill === "raised"
-                                        surface: root.background
-                                        ink: root.ink
+                                        visible: !look.slim && look.cfg.tileFill === "raised"
+                                        surface: look.background
+                                        ink: look.ink
                                     }
-                                    OmarchyLauncher { visible: root.omarchyLayout }
+                                    OmarchyLauncher { visible: look.omarchyLayout }
                                     Grid {
-                                        visible: !root.omarchyLayout
+                                        visible: !look.omarchyLayout
                                         anchors.centerIn: parent
                                         columns: 3
                                         spacing: Math.max(2, Math.round(appsButton.width * 0.065))
@@ -1297,21 +1266,21 @@ Item {
                                                 width: Math.max(3, Math.round(appsButton.width * 0.11))
                                                 height: width
                                                 radius: width / 3
-                                                color: root.dockInk
+                                                color: look.dockInk
                                             }
                                         }
                                     }
                                 }
                             }
                             Item {
-                                visible: root.segments
+                                visible: look.segments
                                 width: panel.vertical ? panel.iconSize : 9
                                 height: panel.vertical ? 9 : panel.iconSize
                                 Rectangle {
                                     anchors.centerIn: parent
                                     width: panel.vertical ? parent.width * 0.5 : 1
                                     height: panel.vertical ? 1 : parent.height * 0.5
-                                    color: Qt.alpha(root.dockInk, 0.28)
+                                    color: Qt.alpha(look.dockInk, 0.28)
                                 }
                             }
                             Repeater {
@@ -1326,18 +1295,18 @@ Item {
                                     property var app: root.appFor(tile.modelData)
                                     property var windows: panel.windowsByApp.get(modelData) || []
                                     readonly property int minimizedCount: windows.filter(w => w.parked).length
-                                    readonly property bool resting: root.cfg.indicators !== false && minimizedCount > 0 && minimizedCount === windows.length
+                                    readonly property bool resting: look.cfg.indicators !== false && minimizedCount > 0 && minimizedCount === windows.length
                                     width: panel.iconSize
                                     height: width
                                     readonly property bool hasFocusedWindow: windows.some(w => !w.parked && w.address === root.state.active)
                                     background: Rectangle {
                                         radius: Math.round(tile.width * 0.25)
-                                        color: Qt.alpha(root.focusAccent, root.light ? 0.20 : 0.32)
-                                        border.color: Qt.alpha(root.light ? Qt.darker(root.focusAccent, 1.25) : Qt.lighter(root.focusAccent, 1.4), 0.9)
+                                        color: Qt.alpha(look.focusAccent, look.light ? 0.20 : 0.32)
+                                        border.color: Qt.alpha(look.light ? Qt.darker(look.focusAccent, 1.25) : Qt.lighter(look.focusAccent, 1.4), 0.9)
                                         border.width: 1
-                                        opacity: tile.hasFocusedWindow && !root.omarchyLayout ? 1 : 0
+                                        opacity: tile.hasFocusedWindow && !look.omarchyLayout ? 1 : 0
                                         Behavior on opacity {
-                                            enabled: root.motion
+                                            enabled: look.motion
                                             NumberAnimation { duration: 110 }
                                         }
                                         transform: Translate {
@@ -1349,9 +1318,9 @@ Item {
                                     z: panel.dragging === modelData ? 2 : hovered ? 1 : 0
                                     padding: 0
                                     contentItem: DockGlyph {
-                                        raised: !root.slim && root.cfg.tileFill === "raised"
-                                        surface: root.background
-                                        ink: root.ink
+                                        raised: !look.slim && look.cfg.tileFill === "raised"
+                                        surface: look.background
+                                        ink: look.ink
                                         transform: Translate {
                                             x: panel.vertical ? 0 : tile.shift
                                             y: panel.vertical ? tile.shift : 0
@@ -1359,9 +1328,9 @@ Item {
                                         button: tile
                                         resting: tile.resting
                                         source: Quickshell.iconPath(tile.app?.icon || tile.modelData, true)
-                                        edge: root.cfg.position
-                                        zoomEnabled: !root.slim && root.cfg.zoom
-                                        motion: root.motion
+                                        edge: look.cfg.position
+                                        zoomEnabled: !look.slim && look.cfg.zoom
+                                        motion: look.motion
                                     }
                                     Rectangle {
                                         visible: tile.windows.length > 1
@@ -1390,9 +1359,9 @@ Item {
                                     }
                                     FileDrop {
                                         anchors.fill: parent; z: 4
-                                        helper: root.helper; light: root.light; appId: tile.app?.id || ""
+                                        helper: root.helper; light: look.light; appId: tile.app?.id || ""
                                         onContainsDragChanged: { panel.fileHoverCount += containsDrag ? 1 : -1; fileDragGrace.restart() }
-                                        onLaunchRequested: if (root.launchMotion) tile.contentItem.bounce()
+                                        onLaunchRequested: if (look.launchMotion) tile.contentItem.bounce()
                                         onCompatibleChanged: if (compatible) panel.tipTarget = null
                                     }
                                     Accessible.name: (app?.name || modelData) + (minimizedCount > 0
@@ -1400,11 +1369,11 @@ Item {
                                     onHoveredChanged: panel.tip(tile, hovered)
                                     TapHandler {
                                         acceptedButtons: Qt.MiddleButton
-                                        onTapped: { if (root.launchMotion && tile.app) tile.contentItem.bounce(); root.newWindow(tile.app) }
+                                        onTapped: { if (look.launchMotion && tile.app) tile.contentItem.bounce(); root.newWindow(tile.app) }
                                     }
                                     function activateApp() {
                                         if (!windows.length) {
-                                            if (app && root.launchMotion)
+                                            if (app && look.launchMotion)
                                                 contentItem.bounce();
                                             app?.execute();
                                             return;
@@ -1465,22 +1434,22 @@ Item {
                                     WindowMarks {
                                         anchors.bottom: parent.bottom
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        visible: !root.omarchyLayout && root.cfg.indicators !== false && tile.windows.length > 0
+                                        visible: !look.omarchyLayout && look.cfg.indicators !== false && tile.windows.length > 0
                                         open: tile.windows.length > tile.minimizedCount
                                         minimized: tile.minimizedCount > 0
-                                        length: root.islands || root.segments ? Math.round(tile.width * 0.27) : 4
-                                        ink: root.dockInk
+                                        length: look.islands || look.segments ? Math.round(tile.width * 0.27) : 4
+                                        ink: look.dockInk
                                         transform: Translate {
                                             x: panel.vertical ? 0 : tile.shift
                                             y: panel.vertical ? tile.shift : 0
                                         }
                                     }
                                     OmarchyIndicator {
-                                        position: root.cfg.position
+                                        position: look.cfg.position
                                         focused: tile.hasFocusedWindow
-                                        slim: root.slim
-                                        indicatorStyle: root.cfg.slimIndicatorStyle || "line"
-                                        visible: root.omarchyLayout && (focused || (root.cfg.indicators !== false && tile.windows.length > 0))
+                                        slim: look.slim
+                                        indicatorStyle: look.cfg.slimIndicatorStyle || "line"
+                                        visible: look.omarchyLayout && (focused || (look.cfg.indicators !== false && tile.windows.length > 0))
                                         resting: tile.resting
                                         transform: Translate {
                                             x: panel.vertical ? 0 : tile.shift
@@ -1491,7 +1460,7 @@ Item {
                             }
                             Item {
                                 // With nothing after it, a segment has no use for the divider: only the resize handle stays.
-                                readonly property bool last: root.segments && !panel.displayedItems.recent.length && !panel.displayedItems.folders.length && !panel.displayedItems.minimized.length
+                                readonly property bool last: look.segments && !panel.displayedItems.recent.length && !panel.displayedItems.folders.length && !panel.displayedItems.minimized.length
                                 readonly property int breadth: last ? 6 : 12
                                 width: panel.vertical ? panel.iconSize : breadth
                                 height: panel.vertical ? breadth : panel.iconSize
@@ -1500,12 +1469,12 @@ Item {
                                     width: panel.vertical ? parent.width * 0.66 : 2
                                     height: panel.vertical ? 2 : parent.height * 0.66
                                     radius: 1
-                                    visible: !root.islands && !parent.last || grip.containsMouse || grip.pressed
-                                    color: root.omarchyLayout ? Qt.alpha(root.dockInk, grip.containsMouse ? 1 : 0.32) : grip.containsMouse ? "#e1e3ef" : "#80838f"
+                                    visible: !look.islands && !parent.last || grip.containsMouse || grip.pressed
+                                    color: look.omarchyLayout ? Qt.alpha(look.dockInk, grip.containsMouse ? 1 : 0.32) : grip.containsMouse ? "#e1e3ef" : "#80838f"
                                 }
                                 MouseArea {
                                     id: grip
-                                    enabled: !root.slim
+                                    enabled: !look.slim
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     preventStealing: true
@@ -1514,11 +1483,11 @@ Item {
                                     property int initial: 0
                                     function coordinate(m) {
                                         const pt = mapToGlobal(m.x, m.y);
-                                        return panel.vertical ? (root.cfg.position === "left" ? pt.x : -pt.x) : panel.top ? pt.y : -pt.y;
+                                        return panel.vertical ? (look.cfg.position === "left" ? pt.x : -pt.x) : panel.top ? pt.y : -pt.y;
                                     }
                                     onPressed: m => {
                                         start = coordinate(m);
-                                        initial = root.cfg.size;
+                                        initial = look.cfg.size;
                                         panel.resizeSize = initial;
                                     }
                                     onPositionChanged: m => {
@@ -1529,7 +1498,7 @@ Item {
                                         const value = panel.resizeSize;
                                         panel.resizeSize = 0;
                                         if (value !== initial)
-                                            root.set("size", value);
+                                            look.set("size", value);
                                     }
                                     onCanceled: panel.resizeSize = 0
                                 }
@@ -1544,24 +1513,24 @@ Item {
                                     background: Item {}
                                     Accessible.name: modelData.name + " · recent"
                                     contentItem: DockGlyph {
-                                        raised: !root.slim && root.cfg.tileFill === "raised"
-                                        surface: root.background
-                                        ink: root.ink
+                                        raised: !look.slim && look.cfg.tileFill === "raised"
+                                        surface: look.background
+                                        ink: look.ink
                                         button: parent
                                         source: Quickshell.iconPath(parent.modelData.icon, true)
-                                        edge: root.cfg.position
-                                        zoomEnabled: !root.slim && root.cfg.zoom
-                                        motion: root.motion
+                                        edge: look.cfg.position
+                                        zoomEnabled: !look.slim && look.cfg.zoom
+                                        motion: look.motion
                                     }
                                     onHoveredChanged: panel.tip(this, hovered)
                                     FileDrop {
                                         anchors.fill: parent
-                                        helper: root.helper; light: root.light; appId: parent.modelData.id
+                                        helper: root.helper; light: look.light; appId: parent.modelData.id
                                         onContainsDragChanged: { panel.fileHoverCount += containsDrag ? 1 : -1; fileDragGrace.restart() }
-                                        onLaunchRequested: if (root.launchMotion) parent.contentItem.bounce()
+                                        onLaunchRequested: if (look.launchMotion) parent.contentItem.bounce()
                                     }
                                     onClicked: {
-                                        if (root.launchMotion)
+                                        if (look.launchMotion)
                                             contentItem.bounce();
                                         modelData.execute();
                                     }
@@ -1577,14 +1546,14 @@ Item {
                                     background: Item {}
                                     Accessible.name: modelData
                                     contentItem: DockGlyph {
-                                        raised: !root.slim && root.cfg.tileFill === "raised"
-                                        surface: root.background
-                                        ink: root.ink
+                                        raised: !look.slim && look.cfg.tileFill === "raised"
+                                        surface: look.background
+                                        ink: look.ink
                                         button: parent
                                         source: Quickshell.iconPath("folder", true)
-                                        edge: root.cfg.position
-                                        zoomEnabled: !root.slim && root.cfg.zoom
-                                        motion: root.motion
+                                        edge: look.cfg.position
+                                        zoomEnabled: !look.slim && look.cfg.zoom
+                                        motion: look.motion
                                     }
                                     onHoveredChanged: panel.tip(this, hovered)
                                     onClicked: {
@@ -1666,12 +1635,12 @@ Item {
                                 }
                                 background: Rectangle {
                                     radius: 8
-                                    color: Qt.alpha(root.dockInk, overflowButton.hovered ? 0.13 : 0.07)
-                                    border.color: Qt.alpha(root.dockInk, 0.20)
+                                    color: Qt.alpha(look.dockInk, overflowButton.hovered ? 0.13 : 0.07)
+                                    border.color: Qt.alpha(look.dockInk, 0.20)
                                 }
                                 contentItem: Text {
                                     text: overflowButton.text
-                                    color: root.dockInk
+                                    color: look.dockInk
                                     font.pixelSize: 13
                                     font.weight: Font.DemiBold
                                     horizontalAlignment: Text.AlignHCenter
@@ -1683,22 +1652,22 @@ Item {
                                 HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                                 background: Rectangle {
                                     radius: 10
-                                    opacity: root.glassFinish ? 1 - root.glassOpacity : 0
-                                    color: Qt.tint(root.background, Qt.alpha(root.ink, optionsButton.down ? 0.16 : optionsButton.hovered ? 0.10 : 0.04))
-                                    border.color: optionsButton.visualFocus ? root.focusAccent : Qt.alpha(root.ink, 0.18)
+                                    opacity: look.glassFinish ? 1 - look.glassOpacity : 0
+                                    color: Qt.tint(look.background, Qt.alpha(look.ink, optionsButton.down ? 0.16 : optionsButton.hovered ? 0.10 : 0.04))
+                                    border.color: optionsButton.visualFocus ? look.focusAccent : Qt.alpha(look.ink, 0.18)
                                 }
                                 hoverEnabled: true
                                 z: hovered ? 1 : 0
                                 padding: 0
                                 contentItem: DockGlyph {
-                                        raised: !root.slim && root.cfg.tileFill === "raised"
-                                        surface: root.background
-                                        ink: root.ink
+                                        raised: !look.slim && look.cfg.tileFill === "raised"
+                                        surface: look.background
+                                        ink: look.ink
                                     button: optionsButton
                                     source: Quickshell.iconPath("preferences-system", true)
-                                    edge: root.cfg.position
-                                    zoomEnabled: !root.slim && root.cfg.zoom
-                                    motion: root.motion
+                                    edge: look.cfg.position
+                                    zoomEnabled: !look.slim && look.cfg.zoom
+                                    motion: look.motion
                                 }
                                 onHoveredChanged: panel.tip(optionsButton, hovered)
                                 width: panel.iconSize
@@ -1738,19 +1707,19 @@ Item {
                                 required property string setting
                                 required property bool defaultOn
                                 readonly property var service: root.services[pluginId] || null
-                                active: root.pluginEnabled(setting, defaultOn) && (!serviceUrl || !!service)
+                                active: (look.cfg[setting] ?? defaultOn) && (!serviceUrl || !!service)
                                 visible: dockWidgetReady
                                 readonly property bool dockWidgetReady: status === Loader.Ready
                                 readonly property real dockExtraWidth: item?.dockExtraWidth ?? 0
-                                readonly property bool compact: root.slim || panel.fit.compact
-                                readonly property bool slim: root.slim
-                                readonly property color dockInk: root.dockInk
+                                readonly property bool compact: look.slim || panel.fit.compact
+                                readonly property bool slim: look.slim
+                                readonly property color dockInk: look.dockInk
                                 // What the dock has to spare, for what a widget only shows when it fits.
                                 readonly property real room: panel.fit.room
                                 readonly property bool hostsBar: item?.hostsBar === true
                                 onHostsBarChanged: Qt.callLater(panel.refreshWidgetBudget)
                                 // In Slim a widget is an icon, unless it draws itself there, as long as it needs.
-                                readonly property bool ownsSlim: root.slim && item?.ownsSlim === true
+                                readonly property bool ownsSlim: look.slim && item?.ownsSlim === true
                                 readonly property real slimExtra: !ownsSlim ? 0 : (item.slimPieces ?? []).reduce((sum, piece) => sum + piece.size, 0)
                                     + Math.max(0, (panel.vertical ? item.implicitHeight : item.implicitWidth) - panel.preferredIconSize)
                                 // For a widget that brings pieces of its own: where they go, and how they are dragged.
@@ -1766,20 +1735,20 @@ Item {
                                 Binding {
                                     target: widgetHost.item
                                     property: "opacity"
-                                    when: root.slim && widgetHost.dockWidgetReady && !!slimFace.item?.glyph
+                                    when: look.slim && widgetHost.dockWidgetReady && !!slimFace.item?.glyph
                                     value: 0
                                     restoreMode: Binding.RestoreBindingOrValue
                                 }
                                 // In a segment the capsule is the widget's background; its own face shows on hover and while open.
                                 Binding {
-                                    target: root.flatTiles && widgetHost.dockWidgetReady && widgetHost.item.keepFace !== true ? widgetHost.item.background ?? null : null
+                                    target: look.flatTiles && widgetHost.dockWidgetReady && widgetHost.item.keepFace !== true ? widgetHost.item.background ?? null : null
                                     property: "opacity"
                                     value: widgetHost.keepOpen || widgetHost.item?.hovered || widgetHost.item?.visualFocus || widgetHost.item?.receiving ? 1 : 0
                                 }
                                 Loader {
                                     id: slimFace
                                     anchors.fill: parent
-                                    active: root.slim && widgetHost.dockWidgetReady && !widgetHost.ownsSlim
+                                    active: look.slim && widgetHost.dockWidgetReady && !widgetHost.ownsSlim
                                     z: 1
                                     sourceComponent: SlimWidget { host: widgetHost }
                                 }
@@ -1806,7 +1775,7 @@ Item {
                                     anchors.top: parent.top
                                     anchors.left: parent.left
                                     anchors.right: parent.right
-                                    height: root.slim ? Math.min(6, Math.floor(parent.height / 3)) : 10
+                                    height: look.slim ? Math.min(6, Math.floor(parent.height / 3)) : 10
                                     z: 1
                                     hoverEnabled: true
                                     cursorShape: Qt.OpenHandCursor
@@ -1845,17 +1814,17 @@ Item {
                                             panel.endWidgetDrag(widgetHost, null);
                                     }
                                 }
-                                readonly property var cfg: root.cfg
-                                readonly property color background: root.background
-                                readonly property color surface: root.surface
-                                readonly property color accent: root.focusAccent
-                                readonly property color ink: root.ink
-                                readonly property real panelRadius: root.previewDockRounding
+                                readonly property var cfg: look.cfg
+                                readonly property color background: look.background
+                                readonly property color surface: look.surface
+                                readonly property color accent: look.focusAccent
+                                readonly property color ink: look.ink
+                                readonly property real panelRadius: look.previewDockRounding
                                 readonly property var omarchyShell: root.shell
                                 readonly property var barWidgetRegistry: root.barWidgetRegistry
-                                readonly property bool flatTiles: root.flatTiles
-                                readonly property bool glass: root.panelGlass
-                                readonly property real glassOpacity: root.panelGlassFill
+                                readonly property bool flatTiles: look.flatTiles
+                                readonly property bool glass: look.panelGlass
+                                readonly property real glassOpacity: look.panelGlassFill
                                 readonly property int edge: panel.iconSize
                                 readonly property int preferredEdge: panel.preferredIconSize
                                 readonly property int extent: panel.reach
@@ -1877,9 +1846,9 @@ Item {
                                 }
                                 function savePreference(key, value) {
                                     if (/^[a-zA-Z0-9_-]+$/.test(key))
-                                        root.set("plugin." + pluginId + ".config." + key, value);
+                                        look.set("plugin." + pluginId + ".config." + key, value);
                                 }
-                                function set(key, value) { root.set(key, value); }
+                                function set(key, value) { look.set(key, value); }
                                 function tip(target, show) {
                                     if (show) panel.tip(target, true);
                                     else if (panel.tipTarget === target) panel.tipTarget = null;
@@ -1908,8 +1877,8 @@ Item {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 background: Rectangle {
                     radius: mark.strong ? 10 : height / 2
-                    color: Qt.tint(root.background, Qt.alpha(root.focusAccent, mark.strong ? 0.45 : mark.hovered ? 0.6 : 0.25))
-                    border.color: Qt.alpha(root.focusAccent, mark.visualFocus || mark.hovered ? 1 : 0.7)
+                    color: Qt.tint(look.background, Qt.alpha(look.focusAccent, mark.strong ? 0.45 : mark.hovered ? 0.6 : 0.25))
+                    border.color: Qt.alpha(look.focusAccent, mark.visualFocus || mark.hovered ? 1 : 0.7)
                 }
                 contentItem: Item {
                     LineIcon {
@@ -1917,13 +1886,13 @@ Item {
                         width: mark.strong ? 18 : 13
                         height: width
                         name: mark.glyph
-                        color: root.ink
+                        color: look.ink
                     }
                 }
             }
             Item {
                 anchors.fill: parent
-                visible: root.segments && root.arranging && !panel.pieceDrag && !panel.islandDrag
+                visible: look.segments && root.arranging && !panel.pieceDrag && !panel.islandDrag
                 Repeater {
                     model: parent.visible ? panel.islandPlan.seams : []
                     IslandMark {
@@ -1957,14 +1926,14 @@ Item {
             }
             FolderStack {
                 id: stack
-                surface: root.background
-                ink: root.ink
-                accent: root.focusAccent
+                surface: look.background
+                ink: look.ink
+                accent: look.focusAccent
                 maxWidth: panel.screen.width - (panel.vertical ? panel.extent : 0) - 14
                 maxHeight: panel.screen.height - (panel.vertical ? 0 : panel.reach) - 14
                 parent: panel.contentItem
                 path: panel.stackPath
-                x: panel.vertical ? (root.cfg.position === "left" ? parent.width : -width) : (parent.width - width) / 2
+                x: panel.vertical ? (look.cfg.position === "left" ? parent.width : -width) : (parent.width - width) / 2
                 y: panel.vertical ? (parent.height - height) / 2 : panel.top ? parent.height : -height
             }
             PanelWindow {
@@ -1987,7 +1956,7 @@ Item {
                 dim: false
                 width: Math.min(310, panel.screen.width - (panel.vertical ? panel.extent : 0) - 12)
                 height: Math.min(implicitHeight, panel.screen.height - (panel.vertical ? 0 : panel.reach) - 8)
-                x: panel.vertical ? (root.cfg.position === "left" ? panel.width : menuHost.width - panel.width - width)
+                x: panel.vertical ? (look.cfg.position === "left" ? panel.width : menuHost.width - panel.width - width)
                                   : Math.max(0, Math.min(menuHost.width - width, (menuHost.width - panel.width) / 2 + menuHost.anchorPoint.x - width / 2))
                 y: panel.vertical ? Math.max(0, Math.min(menuHost.height - height, (menuHost.height - panel.height) / 2 + menuHost.anchorPoint.y - height / 2))
                                   : panel.top ? panel.inset + panel.height : menuHost.height - panel.height - height
@@ -1995,10 +1964,10 @@ Item {
                 onClosed: menuHost.visible = false
                 background: GlassSurface {
                     radius: 14
-                    ink: root.ink
-                    background: root.background
-                    glass: root.panelGlass
-                    glassOpacity: root.panelGlassFill
+                    ink: look.ink
+                    background: look.background
+                    glass: look.panelGlass
+                    glassOpacity: look.panelGlassFill
                 }
                 Instantiator {
                     model: panel.overflowItems
@@ -2006,8 +1975,8 @@ Item {
                     onObjectRemoved: (index, object) => overflowMenu.removeItem(object)
                     delegate: DockOption {
                         required property var modelData
-                        ink: root.ink
-                        accent: root.focusAccent
+                        ink: look.ink
+                        accent: look.focusAccent
                         text: {
                             switch (modelData.kind) {
                             case "app": return root.appFor(modelData.key)?.name || modelData.key;
@@ -2024,7 +1993,7 @@ Item {
             Menu {
                 id: menu
                 parent: menuHost.contentItem
-                x: panel.vertical ? (root.cfg.position === "left" ? panel.width : menuHost.width - panel.width - width)
+                x: panel.vertical ? (look.cfg.position === "left" ? panel.width : menuHost.width - panel.width - width)
                                   : Math.max(0, Math.min(menuHost.width - width, (menuHost.width - panel.width) / 2 + menuHost.anchorPoint.x - width / 2))
                 y: panel.vertical ? Math.max(0, Math.min(menuHost.height - height, (menuHost.height - panel.height) / 2 + menuHost.anchorPoint.y - height / 2))
                                   : panel.top ? panel.inset + panel.height : menuHost.height - panel.height - height
@@ -2044,8 +2013,8 @@ Item {
                 height: Math.min(implicitHeight, panel.screen.height - (panel.vertical ? 0 : panel.reach) - 8)
                 padding: 8
                 delegate: DockOption {
-                    ink: root.ink
-                    accent: root.focusAccent
+                    ink: look.ink
+                    accent: look.focusAccent
                     visible: !subMenu || !!panel.selected
                     hoverEnabled: !subMenu
                 }
@@ -2058,16 +2027,16 @@ Item {
                             anchors.right: parent.right
                             anchors.margins: 5
                             height: 1
-                            color: Qt.alpha(root.ink, 0.14)
+                            color: Qt.alpha(look.ink, 0.14)
                         }
                     }
                 }
                 background: GlassSurface {
                     radius: 14
-                    ink: root.ink
-                    background: root.background
-                    glass: root.panelGlass
-                    glassOpacity: root.panelGlassFill
+                    ink: look.ink
+                    background: look.background
+                    glass: look.panelGlass
+                    glassOpacity: look.panelGlassFill
                 }
                 popupType: Popup.Item
                 Item {
@@ -2093,14 +2062,14 @@ Item {
                                 text: panel.selected ? menu.selectedApp?.name || panel.selected : "Orla"
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
-                                color: root.ink
+                                color: look.ink
                                 font.pixelSize: 15
                                 font.weight: Font.DemiBold
                             }
                             Text {
                                 visible: panel.selectedWins.length > 0
                                 text: panel.selectedWins.length === 1 ? "1 window" : panel.selectedWins.length + " windows"
-                                color: Qt.alpha(root.ink, 0.68)
+                                color: Qt.alpha(look.ink, 0.68)
                                 font.pixelSize: 11
                             }
                         }
@@ -2108,12 +2077,12 @@ Item {
                 }
                 MenuRule {}
                 DockOption {
-                    ink: root.ink; accent: root.focusAccent
+                    ink: look.ink; accent: look.focusAccent
                     visible: panel.selected.length > 0 && !!root.appFor(panel.selected)
                     text: "New window"
                     onTriggered: {
                         const tile = appTiles.children.find(child => child.modelData === panel.selected);
-                        if (root.launchMotion && tile?.contentItem?.bounce) tile.contentItem.bounce();
+                        if (look.launchMotion && tile?.contentItem?.bounce) tile.contentItem.bounce();
                         root.newWindow(root.appFor(panel.selected));
                     }
                 }
@@ -2122,14 +2091,14 @@ Item {
                     title: "Recent documents"
                     padding: 7
                     width: Math.min(292, panel.screen.width - 12)
-                    background: GlassSurface { radius: 12; ink: root.ink; background: root.background; glass: root.panelGlass; glassOpacity: root.panelGlassFill }
+                    background: GlassSurface { radius: 12; ink: look.ink; background: look.background; glass: look.panelGlass; glassOpacity: look.panelGlassFill }
                     enabled: panel.documents.length > 0
                     Instantiator {
                         model: panel.documents
                         onObjectAdded: (index, object) => recentMenu.insertItem(index, object)
                         onObjectRemoved: (index, object) => recentMenu.removeItem(object)
                         delegate: DockOption {
-                            ink: root.ink; accent: root.focusAccent
+                            ink: look.ink; accent: look.focusAccent
                             required property var modelData
                             text: modelData.name
                             onTriggered: root.cmd("open-document", panel.selected, modelData.uri)
@@ -2151,15 +2120,15 @@ Item {
                     onObjectRemoved: (index, object) => menu.removeItem(object)
                     delegate: DockOption {
                         id: windowRow
-                        ink: root.ink; accent: root.focusAccent
+                        ink: look.ink; accent: look.focusAccent
                         required property var modelData
                         readonly property bool focused: !modelData.parked && modelData.address === root.state.active
                         implicitHeight: 67
                         background: Rectangle {
                             radius: 8
-                            color: Qt.alpha(windowRow.focused ? root.focusAccent : root.ink,
+                            color: Qt.alpha(windowRow.focused ? look.focusAccent : look.ink,
                                 windowRow.highlighted || windowRow.hovered ? 0.11 : 0.045)
-                            border.color: Qt.alpha(windowRow.focused ? root.focusAccent : root.ink, windowRow.focused ? 0.70 : 0.12)
+                            border.color: Qt.alpha(windowRow.focused ? look.focusAccent : look.ink, windowRow.focused ? 0.70 : 0.12)
                         }
                         text: modelData.title
                         Accessible.name: text
@@ -2180,14 +2149,14 @@ Item {
                                     text: windowRow.text || "Window"
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
-                                    color: root.ink
+                                    color: look.ink
                                     font.pixelSize: 13
                                     font.weight: Font.DemiBold
                                 }
                                 Text {
                                     visible: windowRow.modelData.parked || windowRow.focused
                                     text: windowRow.modelData.parked ? "Minimized" : "Focused"
-                                    color: Qt.alpha(root.ink, 0.70)
+                                    color: Qt.alpha(look.ink, 0.70)
                                     font.pixelSize: 11
                                 }
                             }
@@ -2199,14 +2168,14 @@ Item {
                                 padding: 6
                                 contentItem: Text {
                                     text: windowAction.text
-                                    color: root.ink
+                                    color: look.ink
                                     font.pixelSize: 11
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                                 background: Rectangle {
                                     radius: 6
-                                    color: Qt.alpha(root.ink, windowAction.hovered ? 0.15 : 0.07)
-                                    border.color: windowAction.visualFocus ? root.focusAccent : "transparent"
+                                    color: Qt.alpha(look.ink, windowAction.hovered ? 0.15 : 0.07)
+                                    border.color: windowAction.visualFocus ? look.focusAccent : "transparent"
                                 }
                                 onClicked: panel.toggleMenuWindow(windowRow.modelData)
                             }
@@ -2215,34 +2184,34 @@ Item {
                 }
                 MenuRule { id: windowSectionEnd; visible: panel.selectedWins.length > 0 }
                 DockOption {
-                    ink: root.ink; accent: root.focusAccent
+                    ink: look.ink; accent: look.focusAccent
                     visible: !!panel.selected
-                    text: root.cfg.pins.includes(panel.selected) ? "Unpin" : "Pin"
-                    onTriggered: root.set("pins", root.cfg.pins.includes(panel.selected) ? root.cfg.pins.filter(p => p !== panel.selected) : [...root.cfg.pins, panel.selected])
+                    text: look.cfg.pins.includes(panel.selected) ? "Unpin" : "Pin"
+                    onTriggered: look.set("pins", look.cfg.pins.includes(panel.selected) ? look.cfg.pins.filter(p => p !== panel.selected) : [...look.cfg.pins, panel.selected])
                 }
                 DockOption {
-                    ink: root.ink; accent: root.focusAccent
+                    ink: look.ink; accent: look.focusAccent
                     visible: panel.orderedKeys().indexOf(panel.selected) > 0
                     text: "Move one position earlier"
                     onTriggered: panel.reorder(panel.selected, panel.orderedKeys().indexOf(panel.selected) - 1)
                 }
                 Repeater {
-                    model: panel.selected ? [] : root.cfg.folders
+                    model: panel.selected ? [] : look.cfg.folders
                     DockOption {
-                        ink: root.ink; accent: root.focusAccent
+                        ink: look.ink; accent: look.focusAccent
                         required property string modelData
                         text: "📁 " + modelData
                         onTriggered: Quickshell.execDetached(["gio", "open", modelData])
                     }
                 }
                 DockOption {
-                    ink: root.ink; accent: root.focusAccent
+                    ink: look.ink; accent: look.focusAccent
                     visible: !panel.selected
                     text: "Open trash"
                     onTriggered: Quickshell.execDetached(["gio", "open", "trash:///"])
                 }
                 DockOption {
-                    ink: root.ink; accent: root.focusAccent
+                    ink: look.ink; accent: look.focusAccent
                     destructive: true
                     visible: !panel.selected
                     text: "Empty trash…"
@@ -2250,20 +2219,20 @@ Item {
                 }
                 MenuRule {}
                 DockOption {
-                    ink: root.ink; accent: root.focusAccent
+                    ink: look.ink; accent: look.focusAccent
                     visible: panel.selectedWins.length > 0
                     destructive: true
                     text: "Force quit app…"
                     onTriggered: root.cmd("force", panel.selectedWins[0].address)
                 }
                 DockOption {
-                    ink: root.ink; accent: root.focusAccent
-                    visible: !panel.selected && root.segments
+                    ink: look.ink; accent: look.focusAccent
+                    visible: !panel.selected && look.segments
                     text: root.arranging ? "Done arranging" : "Arrange islands"
                     onTriggered: root.arranging = !root.arranging
                 }
                 DockOption {
-                    ink: root.ink; accent: root.focusAccent
+                    ink: look.ink; accent: look.focusAccent
                     text: "Dock settings…"
                     onTriggered: root.cmd("settings")
                 }
@@ -2345,12 +2314,12 @@ Item {
                     || a.address.localeCompare(b.address))
             onWorkspaceRequested: id => root.overviewWorkspace = id
             activeAddress: root.state.active || ""
-            surface: root.background
-            ink: root.ink
-            accent: root.focusAccent
+            surface: root.look.background
+            ink: root.look.ink
+            accent: root.look.focusAccent
             // Omarchy's menu scrim from the theme; its default is the background at half strength.
-            scrim: Qt.alpha(root.state.visuals?.scrim || root.background, root.state.visuals?.scrimAlpha ?? 0.5)
-            motion: root.motion
+            scrim: Qt.alpha(root.state.visuals?.scrim || root.look.background, root.state.visuals?.scrimAlpha ?? 0.5)
+            motion: root.look.motion
             onDismissed: root.overviewMonitor = ""
             onSelected: address => {
                 const monitor = root.overviewMonitor;
@@ -2379,25 +2348,34 @@ Item {
         active: false
         sourceComponent: Component {
             SettingsWindow {
+                id: settingsWindow
+                readonly property DockLook look: DockLook {
+                    cfg: settingsWindow.cfg
+                    visuals: root.state.visuals
+                    preview: settingsWindow
+                }
+                monitors: Quickshell.screens.map(screen => screen.name).sort()
+                customized: Monitors.customized(root.cfg, monitor)
+                onShareAgain: root.set("monitors", Monitors.shared(root.cfg, monitor))
                 catalog: plugins
                 visible: true
-                cfg: root.cfg
-                lightMode: root.light
-                motion: root.motion
-                systemAccent: root.focusAccent
-                themeInk: root.ink
-                glassTop: root.glassTop
-                glassBottom: root.glassBottom
-                glassFace: root.glassFace
-                glassOutline: root.glassOutline
-                glassOpacity: root.glassOpacity
-                glassTransparency: root.glassTransparency
-                panelGlassTransparency: root.panelGlassTransparency
+                cfg: Monitors.merged(root.cfg, monitor)
+                lightMode: look.light
+                motion: look.motion
+                systemAccent: look.focusAccent
+                themeInk: look.ink
+                glassTop: look.glassTop
+                glassBottom: look.glassBottom
+                glassFace: look.glassFace
+                glassOutline: look.glassOutline
+                glassOpacity: look.glassOpacity
+                glassTransparency: look.glassTransparency
+                panelGlassTransparency: look.panelGlassTransparency
                 blurAvailable: !!root.state.visuals?.blur
-                dockRounding: root.dockRounding
-                dockExtraThickness: root.dockExtraThickness
-                color: root.background
-                onEdited: (key, value) => root.set(key, value)
+                dockRounding: look.dockRounding
+                dockExtraThickness: look.dockExtraThickness
+                color: look.background
+                onEdited: (key, value) => root.setFor(monitor, key, value)
                 arranging: root.arranging
                 onRequested: action => {
                     if (action === "arrange") root.arranging = !root.arranging;
