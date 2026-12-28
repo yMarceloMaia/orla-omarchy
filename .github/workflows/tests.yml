@@ -1,0 +1,32 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Arch, as Omarchy is: the interface needs a newer Qt than Ubuntu has.
+    container: archlinux:latest
+    env:
+      PYTHONDONTWRITEBYTECODE: 1
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - name: Install what the tests use
+        run: pacman -Syu --noconfirm --needed git python python-gobject qt6-declarative rust gcc pkgconf curl
+      - uses: actions/checkout@v4
+      - name: Python
+        run: python -m unittest discover -s tests -v
+      - name: QML
+        run: |
+          status=0
+          for file in tests/tst_*.qml; do
+            /usr/lib/qt6/bin/qmltestrunner -input "$file" || status=1
+          done
+          exit $status
