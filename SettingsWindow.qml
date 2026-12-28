@@ -814,6 +814,19 @@ FloatingWindow {
                         }
                         SettingsGroup {
                             title: "Animations"
+                            SettingsChoice {
+                                title: "Minimize effect"
+                                enabled: page.cfg.reduceMotion !== true
+                                opacity: enabled ? 1 : 0.5
+                                options: [
+                                    {id: "swoop", label: "Swoop", hint: "Curves down to its icon, much like Windows."},
+                                    {id: "genie", label: "Genie", hint: "Pours into its icon, like on a Mac."},
+                                    {id: "tilt", label: "Tilt", hint: "Falls back into depth on its way to its icon."},
+                                    {id: "fade", label: "Fade", hint: "Fades out where it is. The quickest."}
+                                ]
+                                setting: "windowEffect"
+                                selected: page.cfg.windowEffect || "swoop"
+                            }
                             SettingsToggle {
                                 visible: !page.slim
                                 text: "Magnify icons"

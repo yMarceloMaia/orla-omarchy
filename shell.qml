@@ -269,6 +269,8 @@ Item {
                 screen: panel.screen
                 accent: root.focusAccent
                 verticalDock: panel.vertical
+                edge: root.cfg.position || "bottom"
+                style: root.cfg.windowEffect || "swoop"
                 armed: root.motion && !panel.fullscreen
                 onRestoreReady: address => root.cmd("focus", address)
             }

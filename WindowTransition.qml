@@ -10,6 +10,14 @@ PanelWindow {
     property rect iconBox
     property url icon
     required property bool verticalDock
+    // The dock's side of the screen, and how a window travels between its place and its icon: "swoop" along a curve,
+    // "genie" poured through a funnel, "tilt" falling back into depth, or "fade" without the trip.
+    required property string edge
+    property string style: "swoop"
+    // Genie bends the picture with a shader, which Qt's software renderer does not have.
+    readonly property bool genie: style === "genie" && card.GraphicsInfo.api !== GraphicsInfo.Software && pour.status !== ShaderEffect.Error
+    readonly property string motion: genie ? "genie" : style === "tilt" || style === "fade" ? style : "swoop"
+    readonly property int length: ({genie: restoring ? 440 : 480, tilt: restoring ? 340 : 360, fade: 200})[motion] ?? (restoring ? 300 : 315)
     property string pendingAddress: ""
     property string captureAddress: ""
     property var afterCapture: null
@@ -106,13 +114,14 @@ PanelWindow {
         return fraction * fraction * (3 - 2 * fraction);
     }
 
-    onProgressChanged: if (restoring && progress >= 0.54) commitRestore()
+    // The real window needs a moment to be back under the picture of it, however long the effect is.
+    onProgressChanged: if (restoring && progress >= Math.max(0, 1 - 138 / length)) commitRestore()
     NumberAnimation {
         id: tween
         target: effect
         property: "progress"
         from: 0; to: 1
-        duration: effect.restoring ? 300 : 315
+        duration: effect.length
         easing.type: Easing.Linear
         onFinished: effect.commitRestore()
     }
@@ -125,23 +134,33 @@ PanelWindow {
         readonly property real travel: effect.restoring ? p / 0.87 : p
         readonly property real easedTravel: effect.smoothStep(travel)
         readonly property real t: effect.restoring ? 1 - easedTravel : easedTravel
-        readonly property real alongEdge: t + 0.28 * t * (1 - t)
+        readonly property real alongEdge: effect.motion === "swoop" ? t + 0.28 * t * (1 - t) : t
         readonly property real targetScale: Math.min(effect.iconBox.width / Math.max(1, effect.windowBox.width),
                                                      effect.iconBox.height / Math.max(1, effect.windowBox.height))
-        readonly property real factor: 1 + (targetScale - 1) * t
+        readonly property real factor: effect.motion === "genie" ? 1 : effect.motion === "fade" ? 1 - 0.07 * t : 1 + (targetScale - 1) * t
+        // Fading, it only leans towards the dock.
+        readonly property real distance: effect.motion === "genie" ? 0 : effect.motion === "fade" ? 0.05 * t : t
+        readonly property real distanceAlong: effect.motion === "genie" ? 0 : effect.motion === "fade" ? 0.05 * t : alongEdge
         // Keep the screencopy item at a fixed size during the transition.
         width: effect.windowBox.width
         height: effect.windowBox.height
         transformOrigin: Item.Center
         scale: factor
+        // Falls away from the dock's side, and is flat again before it lands.
+        transform: Rotation {
+            origin.x: card.width / 2
+            origin.y: card.height / 2
+            axis { x: effect.verticalDock ? 0 : 1; y: effect.verticalDock ? 1 : 0; z: 0 }
+            angle: effect.motion !== "tilt" ? 0 : (effect.edge === "bottom" || effect.edge === "right" ? 1 : -1) * 62 * Math.sin(Math.PI * Math.min(1, card.t * 0.9))
+        }
         function center(start, end, fraction) { return start + (end - start) * fraction; }
         x: center(effect.windowBox.x + effect.windowBox.width / 2, effect.iconBox.x + effect.iconBox.width / 2,
-                  effect.verticalDock ? t : alongEdge) - width / 2
+                  effect.verticalDock ? distance : distanceAlong) - width / 2
         y: center(effect.windowBox.y + effect.windowBox.height / 2, effect.iconBox.y + effect.iconBox.height / 2,
-                  effect.verticalDock ? alongEdge : t) - height / 2
+                  effect.verticalDock ? distanceAlong : distance) - height / 2
         radius: Math.min(10, height / 5, width / 5)
         color: frame.hasContent ? "transparent" : Qt.tint("#292d35", Qt.alpha(effect.accent, 0.16))
-        opacity: effect.restoring
+        opacity: effect.motion === "genie" ? 1 : effect.motion === "fade" ? (effect.restoring ? effect.smoothStep(p / 0.5) * (1 - effect.smoothStep((p - 0.85) / 0.15)) : 1 - easedTravel) : effect.restoring
             ? effect.smoothStep(p / 0.16) * (1 - effect.smoothStep((p - 0.79) / 0.21))
             : 1 - effect.smoothStep((p - 0.78) / 0.22)
         ScreencopyView {
@@ -161,5 +180,27 @@ PanelWindow {
             sourceSize: Qt.size(144, 144)
             fillMode: Image.PreserveAspectFit
         }
+    }
+    ShaderEffectSource {
+        id: picture
+        sourceItem: effect.genie && card.visible ? card : null
+        hideSource: effect.genie
+        visible: false
+    }
+    ShaderEffect {
+        id: pour
+        anchors.fill: parent
+        visible: effect.genie && card.visible
+        // Restoring, it stays a little longer once it is in place: the window takes over underneath.
+        opacity: effect.restoring ? 1 - effect.smoothStep((effect.progress - 0.88) / 0.12) : 1
+        readonly property var source: picture
+        readonly property real t: effect.restoring ? 1 - Math.min(1, effect.progress / 0.88) : effect.progress
+        readonly property real edge: ["bottom", "top", "left", "right"].indexOf(effect.edge)
+        readonly property rect box: effect.windowBox
+        readonly property rect icon: effect.iconBox
+        // Enough rows along the funnel for a smooth curve.
+        mesh: GridMesh { resolution: effect.verticalDock ? Qt.size(56, 4) : Qt.size(4, 56) }
+        vertexShader: Qt.resolvedUrl("shaders/genie.vert.qsb")
+        fragmentShader: Qt.resolvedUrl("shaders/genie.frag.qsb")
     }
 }

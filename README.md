@@ -176,7 +176,8 @@ highlight. Counts and alerts can remain until the underlying state changes.
 | Drag the divider away from the screen edge | Enlarge the icons. Drag toward the edge to shrink them. Slim follows the system bar size instead. |
 
 Use **Behavior** to control auto-hide, animations, recently closed apps and
-minimized windows. **Folders** adds quick-access stacks. On narrow displays, Orla
+minimized windows. **Minimize effect** there offers **Swoop**, **Genie**, **Tilt** and
+**Fade** for windows on their way to the dock and back. **Folders** adds quick-access stacks. On narrow displays, Orla
 compacts widgets and places overflow items under **+N**. A fullscreen window
 hides the dock on its monitor.
 
@@ -541,6 +542,18 @@ local server.
 
 ```bash
 echo '{"action":"import","text":"curl https://example.com"}' | ~/.cache/orla/http-engine/release/orla-http
+```
+
+### Minimize effects
+
+`WindowTransition.qml` draws them over the screen from a picture of the window.
+Genie bends it with the shader in `shaders/`. After changing the source, build it
+again with `qt6-shadertools`.
+
+```bash
+cd shaders
+qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -b -o genie.vert.qsb genie.vert
+qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o genie.frag.qsb genie.frag
 ```
 
 ### Experimental compositor transitions
