@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 # The Omarchy shell reloads the plugin on any write in its folder, bytecode caches included.
 sys.dont_write_bytecode = True
+import backup
 from plugin_catalog import discover
 
 ROOT = Path(__file__).resolve().parent
@@ -24,6 +25,7 @@ PLUGIN_ID = "marcelomaia.orla"
 STATUS_ENABLED = "plugin.orla.status.enabled"
 REPLACE_BAR = "plugin.orla.status.config.replaceTopBar"
 BAR_RESTORE = CONFIG.parent / "restore-top-bar"
+PROFILES = CONFIG.parent / "profiles"
 
 
 def register_layer_rules():
@@ -128,7 +130,11 @@ def settings():
         return {**VISUAL_DEFAULTS, "recentApps": True, "separateMinimized": True, "stacks": True, **json.loads(CONFIG.read_text())}
     native = Path.home() / ".config/omarchy/shell.json"
     pins = json.loads(native.read_text()).get("dock", {}).get("pinned", []) if native.exists() else []
-    return dict(**VISUAL_DEFAULTS, recentApps=True, separateMinimized=True, stacks=True, pins=pins, size=46, position="bottom", auto=True, zoom=True, folders=[str(Path.home())])
+    return first_settings(pins)
+
+
+def first_settings(pins=()):
+    return dict(**VISUAL_DEFAULTS, recentApps=True, separateMinimized=True, stacks=True, pins=list(pins), size=46, position="bottom", auto=True, zoom=True, folders=[str(Path.home())])
 
 
 def save(cfg):
@@ -335,7 +341,7 @@ def grassfield_window(action, address, coordinates):
 
 
 def snapshot():
-    clients = []
+    clients, cfg = [], settings()
     for w in query("clients"):
         stored = parked(w) or native_parked(w)
         client = {k: w[k] for k in ("address", "initialClass", "class", "mapped", "hidden", "fullscreen", "title", "at", "size", "monitor")}
@@ -348,7 +354,7 @@ def snapshot():
     workspaces = [{"id": w["id"], "name": w["name"], "monitor": w.get("monitorID")} for w in query("workspaces")
                   if not w["name"].startswith("special:")]
     return dict(plugins=discover(), visuals=system_visuals(), clients=clients, monitors=monitors,
-                workspaces=workspaces, active=query("activewindow").get("address"), cfg=settings())
+                workspaces=workspaces, profiles=backup.profiles(PROFILES, cfg), active=query("activewindow").get("address"), cfg=cfg)
 
 
 def changed_fields(previous, current):
@@ -558,7 +564,86 @@ def set_bar_replacement(replace):
         BAR_RESTORE.unlink()
 
 
+def replace_settings(new):
+    """Set the dock up as `new` says, all at once. The settings it had are kept beside the file."""
+    current = settings()
+    kept = {k: v for k, v in current.items() if backup.MOMENTARY.fullmatch(k)}
+    merged = {**first_settings(), **backup.clean(new, first_settings()), **kept}
+    merged[REPLACE_BAR] = merged.get(REPLACE_BAR) is True and merged.get(STATUS_ENABLED) is not False
+    if merged[REPLACE_BAR] != bool(current.get(REPLACE_BAR)):
+        set_bar_replacement(merged[REPLACE_BAR])
+    backup.write(CONFIG.with_name("settings.previous.json"), current)
+    save(merged)
+
+
+def tell(message, failed=False):
+    """Answer in the terminal, or with a notification when the dock asked."""
+    if sys.stdout.isatty():
+        print(message)
+    else:
+        subprocess.call(["notify-send", "-a", "Orla", "Orla", message, *(["-u", "critical"] if failed else [])])
+
+
+def choose_file(*options):
+    choice = subprocess.run(["zenity", "--file-selection", "--file-filter=Orla backup | *.zip", *options], capture_output=True, text=True)
+    return Path(choice.stdout.rstrip("\n")) if choice.returncode == 0 and choice.stdout.strip() else None
+
+
+def export_backup(file=None):
+    name = time.strftime("orla-%Y-%m-%d.zip")
+    target = Path(file).expanduser() if file else choose_file("--save", "--title=Save a backup of Orla", "--filename=" + str(Path.home() / name))
+    if target:
+        backup.export(target, {k: v for k, v in settings().items() if not backup.MOMENTARY.fullmatch(k)}, CONFIG.parent)
+        tell(f"Backup saved to {target}")
+
+
+def import_backup(file=None):
+    source = Path(file).expanduser() if file else choose_file("--title=Restore a backup of Orla")
+    if not source:
+        return
+    new, saved, plugins = backup.read(source, first_settings())
+    question = "Set the dock up as in this backup? How it is set up now is kept in settings.previous.json."
+    widgets = sorted({path.parts[0] for path in plugins})
+    if widgets:
+        # They are programs: whoever made the backup decides what they do.
+        question += "\n\nIt also brings local widgets, which run on this computer. Only go on if you trust where the backup came from:\n" + "\n".join("• " + w for w in widgets)
+    if not confirm(question):
+        return
+    backup.restore(CONFIG.parent, saved, plugins)
+    replace_settings(new)
+    tell("The backup was restored")
+
+
+def profile(action, name):
+    path = backup.profile_path(PROFILES, name)
+    if action == "save":
+        backup.write(path, {k: v for k, v in settings().items() if not backup.MOMENTARY.fullmatch(k)})
+    elif not path.exists():
+        raise ValueError(f"There is no profile called {name}")
+    elif action == "use":
+        replace_settings(json.loads(path.read_text()))
+    elif action == "delete":
+        if confirm(f"Delete the profile “{path.stem}”? The dock stays as it is."):
+            path.unlink()
+    else:
+        raise SystemExit("orla profile save | use | delete NAME")
+
+
 def main(action, *args):
+    if action in ("export", "import", "profile", "profiles"):
+        try:
+            if action == "profiles":
+                print("\n".join(p["name"] + (" (in use)" if p["current"] else "") for p in backup.profiles(PROFILES, settings())))
+            elif action == "profile":
+                if len(args) != 2:
+                    raise SystemExit("orla profile save | use | delete NAME")
+                profile(*args)
+            else:
+                (export_backup if action == "export" else import_backup)(*args)
+        except (OSError, ValueError, KeyError, RecursionError, backup.zipfile.BadZipFile) as error:
+            tell(str(error), failed=True)
+            raise SystemExit(1)
+        return
     if action == "usage":
         os.execl(sys.executable, sys.executable, str(ROOT / "plugins/usage/usage.py"))
     if action == "github":
@@ -661,7 +746,7 @@ def main(action, *args):
     elif action == "set":
         cfg = settings()
         key, value = args
-        if key in cfg or key in ("order", "widgetOrder") or re.fullmatch(r"plugin\.[a-z0-9.-]+\.(?:enabled|config\.[a-zA-Z0-9_-]+)", key):
+        if key in cfg or key in ("order", "widgetOrder") or backup.PLUGIN_SETTING.fullmatch(key):
             value = json.loads(value)
             if key in (REPLACE_BAR, STATUS_ENABLED) and not isinstance(value, bool):
                 raise SystemExit("Expected a boolean")
@@ -673,7 +758,7 @@ def main(action, *args):
             cfg[key] = value
             save(cfg)
     else:
-        raise SystemExit("orla settings | overview | app NUMBER | recover | rescue | enable | disable | toggle")
+        raise SystemExit("orla settings | overview | app NUMBER | profiles | profile save|use|delete NAME | export [FILE] | import [FILE] | recover | rescue | enable | disable | toggle")
 
 
 if __name__ == "__main__":

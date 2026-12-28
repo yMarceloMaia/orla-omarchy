@@ -32,9 +32,11 @@ FloatingWindow {
     // The monitor whose settings show, or none for what they all share.
     property string monitor: ""
     required property var monitors
+    required property var profiles
+    signal profileRequested(string action, string name)
     property bool customized: false
     // Settings that are the same on every monitor only show while all of them are chosen.
-    readonly property bool everywhere: !monitor || section === 4
+    readonly property bool everywhere: !monitor || section >= 4
     onMonitorsChanged: if (!monitors.includes(monitor)) monitor = ""
     property bool arranging: false
 
@@ -73,7 +75,8 @@ FloatingWindow {
         {name: "Appearance", glyph: "drop", hint: "Colors, finish and transparency"},
         {name: "Behavior", glyph: "sliders", hint: "Hiding, animations and windows"},
         {name: "Widgets", glyph: "grid", hint: "Drag a widget along the dock to change its place"},
-        {name: "Folders", glyph: "folder", hint: "Keep the folders you use most on the dock"}
+        {name: "Folders", glyph: "folder", hint: "Keep the folders you use most on the dock"},
+        {name: "Profiles", glyph: "save", hint: "Save how the dock is set up and go back to it anytime"}
     ]
     property int section: 0
     onSectionChanged: if (scroll?.contentItem) scroll.contentItem.contentY = 0
@@ -463,7 +466,7 @@ FloatingWindow {
                     }
                 }
                 RowLayout {
-                    visible: page.monitors.length > 1 && page.section !== 4
+                    visible: page.monitors.length > 1 && page.section < 4
                     spacing: 4
                     IconButton {
                         visible: enabled || !page.compactLayout
@@ -1045,6 +1048,103 @@ FloatingWindow {
                                 SettingsAction {
                                     text: "Add folder…"
                                     onClicked: page.requested("folder")
+                                }
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        visible: page.section === 5
+                        Layout.fillWidth: true
+                        Layout.bottomMargin: 24
+                        spacing: 18
+                        SettingsGroup {
+                            title: "Your profiles"
+                            Repeater {
+                                model: page.profiles
+                                SettingsRow {
+                                    id: profile
+                                    required property var modelData
+                                    title: modelData.name
+                                    detail: modelData.current ? "In use" : ""
+                                    SettingsAction {
+                                        visible: !profile.modelData.current
+                                        text: "Use"
+                                        Accessible.name: "Use the profile " + profile.modelData.name
+                                        onClicked: page.profileRequested("use", profile.modelData.name)
+                                    }
+                                    SettingsAction {
+                                        visible: !profile.modelData.current
+                                        text: "Update"
+                                        Accessible.name: "Save the dock as it is now to " + profile.modelData.name
+                                        onClicked: page.profileRequested("save", profile.modelData.name)
+                                    }
+                                    IconButton {
+                                        ink: page.ink
+                                        glyph: "trash"
+                                        tip: "Delete"
+                                        Accessible.name: "Delete the profile " + profile.modelData.name
+                                        onClicked: page.profileRequested("delete", profile.modelData.name)
+                                    }
+                                }
+                            }
+                            SettingsRow {
+                                title: page.profiles.length ? "Save as another" : "No profiles yet"
+                                detail: "Layout, apps, widgets and folders, on every monitor."
+                                C.TextField {
+                                    id: profileName
+                                    readonly property bool taken: page.profiles.some(entry => entry.name === text.trim())
+                                    function submit() {
+                                        if (!text.trim() || taken) return;
+                                        page.profileRequested("save", text.trim());
+                                        clear();
+                                    }
+                                    Layout.fillWidth: page.compactLayout
+                                    Layout.preferredWidth: 170
+                                    implicitHeight: 32
+                                    leftPadding: 10
+                                    maximumLength: 40
+                                    validator: RegularExpressionValidator { regularExpression: /[^\/\\.][^\/\\]*/ }
+                                    placeholderText: "Name"
+                                    placeholderTextColor: page.muted
+                                    color: page.ink
+                                    selectionColor: Qt.alpha(page.accent, 0.4)
+                                    font.pixelSize: 13
+                                    selectByMouse: true
+                                    Accessible.name: "Name of the new profile"
+                                    onAccepted: submit()
+                                    background: Rectangle {
+                                        radius: 7
+                                        color: Qt.alpha(page.ink, 0.055)
+                                        border.color: profileName.activeFocus ? page.accent : page.line
+                                    }
+                                }
+                                SettingsAction {
+                                    text: "Save"
+                                    enabled: !!profileName.text.trim() && !profileName.taken
+                                    Accessible.name: "Save a new profile"
+                                    onClicked: profileName.submit()
+                                }
+                            }
+                        }
+                        SettingsGroup {
+                            title: "Backup"
+                            SettingsRow {
+                                title: "Save to a file"
+                                detail: "Your settings, profiles and local widgets. Notes, tokens and VPN addresses stay out."
+                                SettingsAction {
+                                    text: "Save…"
+                                    Accessible.name: "Save a backup to a file"
+                                    onClicked: page.requested("export")
+                                }
+                            }
+                            SettingsRow {
+                                title: "Restore from a file"
+                                detail: "Replaces how the dock is set up now."
+                                SettingsAction {
+                                    text: "Restore…"
+                                    Accessible.name: "Restore a backup from a file"
+                                    onClicked: page.requested("import")
                                 }
                             }
                         }

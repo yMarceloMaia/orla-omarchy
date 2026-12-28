@@ -33,6 +33,7 @@ Item {
         property var plugins: []
         property var visuals: ({})
         property var recent: []
+        property var profiles: []
         property var active: null
     }
     ListModel { id: plugins; dynamicRoles: true }
@@ -2491,6 +2492,8 @@ Item {
                 }
                 monitors: Quickshell.screens.map(screen => screen.name).sort()
                 customized: Monitors.customized(root.cfg, monitor)
+                profiles: root.state.profiles
+                onProfileRequested: (action, name) => root.cmd("profile", action, name)
                 onShareAgain: root.set("monitors", Monitors.shared(root.cfg, monitor))
                 catalog: plugins
                 visible: true
