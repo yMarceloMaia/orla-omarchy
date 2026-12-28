@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../../components"
 
 // Quick notes are kept in $XDG_STATE_HOME/orla/notes.json.
 // Each item: { id, text, pinned, created, updated, deleted }. A deleted note (deleted: time) sits in
@@ -96,7 +97,7 @@ Item {
                 .map(item => Object.assign({pinned: false, created: 0, updated: item.created || 0}, item));
             error = "";
         } catch (e) {
-            error = "Could not read the notes file: " + e.message;
+            error = Tr.t("Could not read the notes file: %1").arg(e.message);
         }
         loaded = true;
         purge();
@@ -116,12 +117,12 @@ Item {
         onLoadFailed: error => {
             // A missing file is an empty list; anything else is worth saying.
             if (error !== FileViewError.FileNotFound)
-                service.error = "Could not read the notes file.";
+                service.error = Tr.t("Could not read the notes file.");
             service.items = [];
             service.loaded = true;
         }
         onFileChanged: reload()
-        onSaveFailed: () => service.error = "Could not save notes to " + path + "."
+        onSaveFailed: () => service.error = Tr.t("Could not save notes to %1.").arg(path)
         onSaved: service.error = ""
     }
     Timer {

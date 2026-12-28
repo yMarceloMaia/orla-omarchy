@@ -40,7 +40,7 @@ FloatingWindow {
     onMonitorsChanged: if (!monitors.includes(monitor)) monitor = ""
     property bool arranging: false
 
-    title: "Orla · Settings"
+    title: "Orla · " + Tr.t("Settings")
     visible: false
     implicitWidth: 860
     implicitHeight: 720
@@ -61,22 +61,22 @@ FloatingWindow {
     readonly property bool glassFinish: supportsFinish && finish === "glass"
     readonly property bool stretches: adjustableShape && dockLayout !== "segments"
     readonly property var layouts: [
-        {id: "bar", name: "Bar", hint: "One floating background behind all the icons."},
-        {id: "islands", name: "Islands", hint: "No background: icons and widgets sit on the wallpaper."},
-        {id: "segments", name: "Segments", hint: "Islands you can split, join and place along the edge."},
-        {id: "shelf", name: "3D Shelf", hint: "Icons stand on a shelf drawn in perspective."},
-        {id: "notch", name: "Notch", hint: "Grows out of the screen edge with curved ends."},
-        {id: "omarchy", name: "Omarchy", hint: "Runs along the whole edge in the system bar's colors."},
-        {id: "slim", name: "Slim", hint: "As thin as the system bar, with small icons."}
+        {id: "bar", name: Tr.t("Bar"), hint: Tr.t("One floating background behind all the icons.")},
+        {id: "islands", name: Tr.t("Islands"), hint: Tr.t("No background: icons and widgets sit on the wallpaper.")},
+        {id: "segments", name: Tr.t("Segments"), hint: Tr.t("Islands you can split, join and place along the edge.")},
+        {id: "shelf", name: Tr.t("3D Shelf"), hint: Tr.t("Icons stand on a shelf drawn in perspective.")},
+        {id: "notch", name: "Notch", hint: Tr.t("Grows out of the screen edge with curved ends.")},
+        {id: "omarchy", name: "Omarchy", hint: Tr.t("Runs along the whole edge in the system bar's colors.")},
+        {id: "slim", name: "Slim", hint: Tr.t("As thin as the system bar, with small icons.")}
     ]
     readonly property string layoutName: layouts.find(entry => entry.id === dockLayout)?.name ?? ""
     readonly property var sections: [
-        {name: "Layout", glyph: "dock", hint: "The dock's shape, place and size"},
-        {name: "Appearance", glyph: "drop", hint: "Colors, finish and transparency"},
-        {name: "Behavior", glyph: "sliders", hint: "Hiding, animations and windows"},
-        {name: "Widgets", glyph: "grid", hint: "Drag a widget along the dock to change its place"},
-        {name: "Folders", glyph: "folder", hint: "Keep the folders you use most on the dock"},
-        {name: "Profiles", glyph: "save", hint: "Save how the dock is set up and go back to it anytime"}
+        {name: Tr.t("Layout"), glyph: "dock", hint: Tr.t("The dock's shape, place and size")},
+        {name: Tr.t("Appearance"), glyph: "drop", hint: Tr.t("Colors, finish and transparency")},
+        {name: Tr.t("Behavior"), glyph: "sliders", hint: Tr.t("Hiding, animations and windows")},
+        {name: Tr.t("Widgets"), glyph: "grid", hint: Tr.t("Drag a widget along the dock to change its place")},
+        {name: Tr.t("Folders"), glyph: "folder", hint: Tr.t("Keep the folders you use most on the dock")},
+        {name: Tr.t("Profiles"), glyph: "save", hint: Tr.t("Save how the dock is set up and go back to it anytime")}
     ]
     property int section: 0
     onSectionChanged: if (scroll?.contentItem) scroll.contentItem.contentY = 0
@@ -279,8 +279,8 @@ FloatingWindow {
             enabled: !range.atDefault
             ink: page.ink
             glyph: "restart"
-            tip: "Use default"
-            Accessible.name: "Use default for " + range.title
+            tip: Tr.t("Use default")
+            Accessible.name: Tr.t("Use default for %1").arg(range.title)
             onClicked: page.edited(range.setting, range.fallback)
         }
         C.Slider {
@@ -461,7 +461,7 @@ FloatingWindow {
                         font.weight: Font.DemiBold
                     }
                     SettingsNote {
-                        text: !page.everywhere ? "Only for the dock on " + page.monitor : page.sections[page.section].hint
+                        text: !page.everywhere ? Tr.t("Only for the dock on %1").arg(page.monitor) : page.sections[page.section].hint
                         font.pixelSize: 13
                     }
                 }
@@ -474,15 +474,15 @@ FloatingWindow {
                         enabled: !page.everywhere && page.customized
                         ink: page.ink
                         glyph: "restart"
-                        tip: "Same as the other monitors"
-                        Accessible.name: "Use the same settings as the other monitors on " + page.monitor
+                        tip: Tr.t("Same as the other monitors")
+                        Accessible.name: Tr.t("Use the same settings as the other monitors on %1").arg(page.monitor)
                         onClicked: page.shareAgain()
                     }
                     SegmentedTabs {
                         ink: page.ink
                         tone: page.accent
                         motion: page.motion
-                        model: [{id: "", label: "All monitors"}, ...page.monitors.map(name => ({id: name, label: name}))]
+                        model: [{id: "", label: Tr.t("All monitors")}, ...page.monitors.map(name => ({id: name, label: name}))]
                         current: page.monitor
                         onPicked: id => page.monitor = id
                     }
@@ -592,29 +592,29 @@ FloatingWindow {
                             }
                         }
                         SettingsGroup {
-                            title: "Place"
+                            title: Tr.t("Place")
                             SettingsChoice {
-                                title: "Position"
-                                detail: "The side of the screen the dock sits on."
-                                options: [{id: "left", label: "Left"}, {id: "top", label: "Top"}, {id: "bottom", label: "Bottom"}, {id: "right", label: "Right"}]
+                                title: Tr.t("Position")
+                                detail: Tr.t("The side of the screen the dock sits on.")
+                                options: [{id: "left", label: Tr.t("Left")}, {id: "top", label: Tr.t("Top")}, {id: "bottom", label: Tr.t("Bottom")}, {id: "right", label: Tr.t("Right")}]
                                 setting: "position"
                                 selected: page.cfg.position || "bottom"
                             }
                             SettingsToggle {
                                 visible: page.stretches
-                                text: "Fill screen edge"
-                                detail: "Stretches the dock from corner to corner."
+                                text: Tr.t("Fill screen edge")
+                                detail: Tr.t("Stretches the dock from corner to corner.")
                                 checked: page.cfg.fillEdge === true
                                 onClicked: page.edited("fillEdge", checked)
                             }
                         }
                         SettingsGroup {
                             visible: !page.slim
-                            title: "Size"
+                            title: Tr.t("Size")
                             SettingsRange {
                                 id: sizeSlider
-                                title: "Icon size"
-                                detail: "Or drag the divider on the dock itself."
+                                title: Tr.t("Icon size")
+                                detail: Tr.t("Or drag the divider on the dock itself.")
                                 unit: " px"
                                 setting: "size"
                                 savedValue: page.cfg.size ?? 46
@@ -623,8 +623,8 @@ FloatingWindow {
                             }
                             SettingsRange {
                                 id: thicknessSlider
-                                title: "Extra thickness"
-                                detail: "Adds room around the icons."
+                                title: Tr.t("Extra thickness")
+                                detail: Tr.t("Adds room around the icons.")
                                 unit: " px"
                                 setting: "dockExtraThickness"
                                 savedValue: page.dockExtraThickness
@@ -634,22 +634,22 @@ FloatingWindow {
                         }
                         SettingsGroup {
                             visible: page.dockLayout === "segments"
-                            title: "Islands"
+                            title: Tr.t("Islands")
                             SettingsRow {
-                                title: "Split and join"
-                                detail: page.arranging ? "On the dock, the scissors split an island and the link joins two." : "Shows on the dock where islands can be split and joined."
+                                title: Tr.t("Split and join")
+                                detail: page.arranging ? Tr.t("On the dock, the scissors split an island and the link joins two.") : Tr.t("Shows on the dock where islands can be split and joined.")
                                 SettingsAction {
-                                    text: page.arranging ? "Done" : "Arrange"
+                                    text: page.arranging ? Tr.t("Done") : Tr.t("Arrange")
                                     onClicked: page.requested("arrange")
                                 }
                             }
                             SettingsRow {
-                                title: "Three islands in the center"
-                                detail: "Goes back to one for the apps, one for the widgets and one for the options."
+                                title: Tr.t("Three islands in the center")
+                                detail: Tr.t("Goes back to one for the apps, one for the widgets and one for the options.")
                                 SettingsAction {
-                                    text: "Reset"
+                                    text: Tr.t("Reset")
                                     enabled: !!page.cfg.segmentLayout
-                                    Accessible.name: "Reset the islands"
+                                    Accessible.name: Tr.t("Reset the islands")
                                     onClicked: page.edited("segmentLayout", null)
                                 }
                             }
@@ -657,27 +657,27 @@ FloatingWindow {
                         SettingsNote {
                             visible: page.dockLayout === "segments"
                             Layout.leftMargin: 2
-                            text: "Drag an island by its rim to place it. Drag an item into another island, or to an empty spot for an island of its own. The first icon moves the apps together."
+                            text: Tr.t("Drag an island by its rim to place it. Drag an item into another island, or to an empty spot for an island of its own. The first icon moves the apps together.")
                         }
                         SettingsGroup {
                             visible: page.slim
-                            title: "Arrangement"
+                            title: Tr.t("Arrangement")
                             SettingsRow {
-                                title: "Arrange like the system bar"
-                                detail: "Apps and workspaces to one side, the clock in the middle and the rest across."
+                                title: Tr.t("Arrange like the system bar")
+                                detail: Tr.t("Apps and workspaces to one side, the clock in the middle and the rest across.")
                                 SettingsAction {
-                                    text: "Arrange"
+                                    text: Tr.t("Arrange")
                                     enabled: !!page.cfg.slimLayout
-                                    Accessible.name: "Arrange like the system bar"
+                                    Accessible.name: Tr.t("Arrange like the system bar")
                                     onClicked: page.edited("slimLayout", null)
                                 }
                             }
                             SettingsRow {
-                                title: "Gather in the center"
-                                detail: "Puts everything back together."
+                                title: Tr.t("Gather in the center")
+                                detail: Tr.t("Puts everything back together.")
                                 SettingsAction {
-                                    text: "Gather"
-                                    Accessible.name: "Gather everything in the center"
+                                    text: Tr.t("Gather")
+                                    Accessible.name: Tr.t("Gather everything in the center")
                                     onClicked: page.edited("slimLayout", {center: []})
                                 }
                             }
@@ -685,7 +685,7 @@ FloatingWindow {
                         SettingsNote {
                             visible: page.slim
                             Layout.leftMargin: 2
-                            text: "Or drag anything along the dock to the left, the middle or the right. The first icon moves the apps together.\nSlim takes its size from the system bar, so there is no icon size to choose."
+                            text: Tr.t("Or drag anything along the dock to the left, the middle or the right. The first icon moves the apps together.") + "\n" + Tr.t("Slim takes its size from the system bar, so there is no icon size to choose.")
                         }
                     }
 
@@ -696,34 +696,49 @@ FloatingWindow {
                         spacing: 18
                         SettingsGroup {
                             visible: page.everywhere
-                            title: "Colors"
+                            title: Tr.t("Colors")
                             SettingsChoice {
-                                title: "Theme"
+                                title: Tr.t("Theme")
                                 options: [
-                                    {id: "system", label: "System", hint: "Follows your Omarchy theme."},
-                                    {id: "light", label: "Light", hint: "Always light, whatever the Omarchy theme."},
-                                    {id: "dark", label: "Dark", hint: "Always dark, whatever the Omarchy theme."}
+                                    {id: "system", label: Tr.t("System"), hint: Tr.t("Follows your Omarchy theme.")},
+                                    {id: "light", label: Tr.t("Light"), hint: Tr.t("Always light, whatever the Omarchy theme.")},
+                                    {id: "dark", label: Tr.t("Dark"), hint: Tr.t("Always dark, whatever the Omarchy theme.")}
                                 ]
                                 setting: "appearance"
                                 selected: page.cfg.appearance || "system"
                             }
                         }
                         SettingsGroup {
-                            title: "Dock"
+                            visible: page.everywhere
+                            SettingsRow {
+                                title: Tr.t("Language")
+                                detail: Tr.t("What Orla speaks. Some widgets for developers are only in English for now.")
+                                SegmentedTabs {
+                                    ink: page.ink
+                                    tone: page.accent
+                                    motion: page.motion
+                                    model: [{id: "system", label: Tr.t("System")}, {id: "en", label: "English"}, {id: "pt", label: "Português"}]
+                                    current: page.cfg.language || "system"
+                                    onPicked: id => page.edited("language", id)
+                                }
+                            }
+                        }
+                        SettingsGroup {
+                            title: Tr.t("Dock")
                             SettingsRow {
                                 visible: !page.supportsFinish
-                                title: "Finish"
-                                detail: page.dockLayout === "islands" ? "Islands has no background, so it has no finish."
-                                                                      : page.layoutName + " always uses the system bar's colors."
+                                title: Tr.t("Finish")
+                                detail: page.dockLayout === "islands" ? Tr.t("Islands has no background, so it has no finish.")
+                                                                      : Tr.t("%1 always uses the system bar's colors.").arg(page.layoutName)
                             }
                             SettingsChoice {
                                 visible: page.supportsFinish
-                                title: "Finish"
+                                title: Tr.t("Finish")
                                 options: [
-                                    {id: "classic", label: "Classic", hint: "Your theme's color with a soft gradient."},
-                                    {id: "glass", label: "Glass", hint: "See-through, with the wallpaper behind it."},
-                                    {id: "paper", label: "Paper", hint: "One flat, solid color."},
-                                    {id: "neon", label: "Neon", hint: "Dark, with a glowing outline."}
+                                    {id: "classic", label: Tr.t("Classic"), hint: Tr.t("Your theme's color with a soft gradient.")},
+                                    {id: "glass", label: Tr.t("Glass"), hint: Tr.t("See-through, with the wallpaper behind it.")},
+                                    {id: "paper", label: Tr.t("Paper"), hint: Tr.t("One flat, solid color.")},
+                                    {id: "neon", label: "Neon", hint: Tr.t("Dark, with a glowing outline.")}
                                 ]
                                 setting: "dockFinish"
                                 selected: page.finish
@@ -731,8 +746,8 @@ FloatingWindow {
                             SettingsRange {
                                 id: glassSlider
                                 visible: page.glassFinish
-                                title: "Transparency"
-                                detail: "How much of the wallpaper shows through."
+                                title: Tr.t("Transparency")
+                                detail: Tr.t("How much of the wallpaper shows through.")
                                 unit: "%"
                                 setting: "glassTransparency"
                                 savedValue: page.glassTransparency
@@ -741,43 +756,43 @@ FloatingWindow {
                             }
                             SettingsToggle {
                                 visible: page.supportsFinish && page.finish === "classic"
-                                text: "Translucent background"
-                                detail: "Lets a little of the wallpaper through."
+                                text: Tr.t("Translucent background")
+                                detail: Tr.t("Lets a little of the wallpaper through.")
                                 checked: page.cfg.glass ?? true
                                 onClicked: page.edited("glass", checked)
                             }
                             SettingsToggle {
                                 visible: page.adjustableShape
-                                text: "Depth effect"
-                                detail: "Gives the dock a visible side, like a solid object."
+                                text: Tr.t("Depth effect")
+                                detail: Tr.t("Gives the dock a visible side, like a solid object.")
                                 checked: page.cfg.dockDepth === true
                                 onClicked: page.edited("dockDepth", checked)
                             }
                             SettingsChoice {
                                 visible: !page.slim
-                                title: "Icon and widget fill"
+                                title: Tr.t("Icon and widget fill")
                                 options: [
-                                    {id: "classic", label: "Classic", hint: "App icons as they are, widgets on a flat tile."},
-                                    {id: "raised", label: "Raised 3D", hint: "Icons and widgets sit on raised tiles."}
+                                    {id: "classic", label: Tr.t("Classic"), hint: Tr.t("App icons as they are, widgets on a flat tile.")},
+                                    {id: "raised", label: Tr.t("Raised 3D"), hint: Tr.t("Icons and widgets sit on raised tiles.")}
                                 ]
                                 setting: "tileFill"
                                 selected: page.cfg.tileFill || "classic"
                             }
                             SettingsChoice {
                                 visible: page.slim
-                                title: "Window indicator"
-                                detail: "The mark next to apps that are open."
-                                options: [{id: "line", label: "Line"}, {id: "dot", label: "Dot"}, {id: "pill", label: "Pill"}]
+                                title: Tr.t("Window indicator")
+                                detail: Tr.t("The mark next to apps that are open.")
+                                options: [{id: "line", label: Tr.t("Line")}, {id: "dot", label: Tr.t("Dot")}, {id: "pill", label: Tr.t("Pill")}]
                                 setting: "slimIndicatorStyle"
                                 selected: page.cfg.slimIndicatorStyle || "line"
                             }
                         }
                         SettingsGroup {
-                            title: !page.everywhere ? "Corners" : page.adjustableShape ? "Corners and panels" : "Panels"
+                            title: !page.everywhere ? Tr.t("Corners") : page.adjustableShape ? Tr.t("Corners and panels") : Tr.t("Panels")
                             SettingsRange {
                                 id: roundingSlider
-                                title: "Corner rounding"
-                                detail: page.adjustableShape ? "For the dock and the panels that open from it." : "For the panels that open from the dock."
+                                title: Tr.t("Corner rounding")
+                                detail: page.adjustableShape ? Tr.t("For the dock and the panels that open from it.") : Tr.t("For the panels that open from the dock.")
                                 unit: " px"
                                 setting: "dockRounding"
                                 savedValue: page.dockRounding
@@ -786,8 +801,8 @@ FloatingWindow {
                             }
                             SettingsToggle {
                                 visible: page.everywhere
-                                text: "Panels follow the dock's glass"
-                                detail: "Turn off to give panels a transparency of their own."
+                                text: Tr.t("Panels follow the dock's glass")
+                                detail: Tr.t("Turn off to give panels a transparency of their own.")
                                 checked: page.panelsFollowDock
                                 // One key holds both choices: a number is the panels' own transparency, starting from how they look now.
                                 onClicked: page.edited("panelGlassTransparency", checked ? null : Math.round(page.panelGlassTransparency))
@@ -795,9 +810,9 @@ FloatingWindow {
                             SettingsRange {
                                 id: panelGlassSlider
                                 visible: page.everywhere && !page.panelsFollowDock
-                                title: "Panel transparency"
-                                detail: page.blurAvailable ? "0% is solid and the easiest to read."
-                                                           : "Panels stay solid while background blur is off in Hyprland."
+                                title: Tr.t("Panel transparency")
+                                detail: page.blurAvailable ? Tr.t("0% is solid and the easiest to read.")
+                                                           : Tr.t("Panels stay solid while background blur is off in Hyprland.")
                                 unit: "%"
                                 setting: "panelGlassTransparency"
                                 savedValue: page.panelGlassTransparency
@@ -814,86 +829,86 @@ FloatingWindow {
                         Layout.bottomMargin: 24
                         spacing: 18
                         SettingsGroup {
-                            title: "Hiding"
+                            title: Tr.t("Hiding")
                             SettingsToggle {
-                                text: "Auto-hide the dock"
-                                detail: "Slides away, and returns when the pointer touches the screen edge."
+                                text: Tr.t("Auto-hide the dock")
+                                detail: Tr.t("Slides away, and returns when the pointer touches the screen edge.")
                                 checked: page.cfg.auto ?? true
                                 onClicked: page.edited("auto", checked)
                             }
                         }
                         SettingsGroup {
                             visible: page.everywhere
-                            title: "Apps and windows"
+                            title: Tr.t("Apps and windows")
                             SettingsToggle {
-                                text: "Mark open apps"
-                                detail: "A filled mark under apps with open windows, and a hollow one for minimized windows."
+                                text: Tr.t("Mark open apps")
+                                detail: Tr.t("A filled mark under apps with open windows, and a hollow one for minimized windows.")
                                 checked: page.cfg.indicators ?? true
                                 onClicked: page.edited("indicators", checked)
                             }
                             SettingsToggle {
-                                text: "Unread notifications"
-                                detail: "Counts an app's notifications on its icon until you go to the app."
+                                text: Tr.t("Unread notifications")
+                                detail: Tr.t("Counts an app's notifications on its icon until you go to the app.")
                                 checked: page.cfg.badges ?? true
                                 onClicked: page.edited("badges", checked)
                             }
                             SettingsToggle {
-                                text: "Recently closed apps"
-                                detail: "Keeps up to three on the dock, so you can reopen them."
+                                text: Tr.t("Recently closed apps")
+                                detail: Tr.t("Keeps up to three on the dock, so you can reopen them.")
                                 checked: page.cfg.recentApps ?? true
                                 onClicked: page.edited("recentApps", checked)
                             }
                             SettingsToggle {
-                                text: "Minimized windows"
-                                detail: "Shows a thumbnail of each one on the dock. Click it to restore the window."
+                                text: Tr.t("Minimized windows")
+                                detail: Tr.t("Shows a thumbnail of each one on the dock. Click it to restore the window.")
                                 checked: page.cfg.separateMinimized ?? true
                                 onClicked: page.edited("separateMinimized", checked)
                             }
                             SettingsRow {
-                                title: "Lost a window?"
-                                detail: "Brings back every minimized window at once."
+                                title: Tr.t("Lost a window?")
+                                detail: Tr.t("Brings back every minimized window at once.")
                                 SettingsAction {
-                                    text: "Restore all"
-                                    Accessible.name: "Restore all minimized windows"
+                                    text: Tr.t("Restore all")
+                                    Accessible.name: Tr.t("Restore all minimized windows")
                                     onClicked: page.requested("recover")
                                 }
                             }
                         }
                         SettingsGroup {
                             visible: page.everywhere || !page.slim
-                            title: "Animations"
+                            title: Tr.t("Animations")
                             SettingsChoice {
                                 visible: page.everywhere
-                                title: "Minimize effect"
+                                title: Tr.t("Minimize effect")
                                 enabled: page.cfg.reduceMotion !== true
                                 opacity: enabled ? 1 : 0.5
                                 options: [
-                                    {id: "swoop", label: "Swoop", hint: "Curves down to its icon, much like Windows."},
-                                    {id: "genie", label: "Genie", hint: "Pours into its icon, like on a Mac."},
-                                    {id: "tilt", label: "Tilt", hint: "Falls back into depth on its way to its icon."},
-                                    {id: "fade", label: "Fade", hint: "Fades out where it is. The quickest."}
+                                    {id: "swoop", label: Tr.t("Swoop"), hint: Tr.t("Curves down to its icon, much like Windows.")},
+                                    {id: "genie", label: Tr.t("Genie"), hint: Tr.t("Pours into its icon, like on a Mac.")},
+                                    {id: "tilt", label: Tr.t("Tilt"), hint: Tr.t("Falls back into depth on its way to its icon.")},
+                                    {id: "fade", label: Tr.t("Fade"), hint: Tr.t("Fades out where it is. The quickest.")}
                                 ]
                                 setting: "windowEffect"
                                 selected: page.cfg.windowEffect || "swoop"
                             }
                             SettingsToggle {
                                 visible: !page.slim
-                                text: "Magnify icons"
-                                detail: "Icons grow under the pointer."
+                                text: Tr.t("Magnify icons")
+                                detail: Tr.t("Icons grow under the pointer.")
                                 checked: page.cfg.zoom ?? true
                                 onClicked: page.edited("zoom", checked)
                             }
                             SettingsToggle {
                                 visible: page.everywhere && !page.slim
-                                text: "Bounce on launch"
-                                detail: "An icon bounces when you open its app."
+                                text: Tr.t("Bounce on launch")
+                                detail: Tr.t("An icon bounces when you open its app.")
                                 checked: page.cfg.launchAnimation ?? true
                                 onClicked: page.edited("launchAnimation", checked)
                             }
                             SettingsToggle {
                                 visible: page.everywhere
-                                text: "Reduce motion"
-                                detail: "Turns off slides, bounces and other transitions."
+                                text: Tr.t("Reduce motion")
+                                detail: Tr.t("Turns off slides, bounces and other transitions.")
                                 checked: page.cfg.reduceMotion ?? false
                                 onClicked: page.edited("reduceMotion", checked)
                             }
@@ -903,7 +918,7 @@ FloatingWindow {
                     SettingsGroup {
                         visible: page.section === 3
                         Layout.bottomMargin: 18
-                        title: page.enabledWidgets() + " of " + page.catalog.count + " on the dock"
+                        title: Tr.t("%1 of %2 on the dock").arg(page.enabledWidgets()).arg(page.catalog.count)
                         Repeater {
                             model: page.catalog
                             ColumnLayout {
@@ -925,8 +940,8 @@ FloatingWindow {
                                     SettingsToggle {
                                         id: main
                                         width: parent.width
-                                        text: settings.name
-                                        detail: settings.description
+                                        text: Tr.t(settings.name)
+                                        detail: Tr.t(settings.description)
                                         reserved: settings.adjustable ? more.width + 8 : 0
                                         checked: settings.enabledInDock
                                         onClicked: page.edited(settings.setting, checked)
@@ -939,8 +954,8 @@ FloatingWindow {
                                         anchors.verticalCenter: parent.verticalCenter
                                         ink: page.ink
                                         glyph: settings.expanded ? "chevron-down" : "chevron"
-                                        label: "Options"
-                                        Accessible.name: settings.name + " options"
+                                        label: Tr.t("Options")
+                                        Accessible.name: Tr.t("%1 options").arg(main.text)
                                         onClicked: settings.expanded = !settings.expanded
                                     }
                                 }
@@ -957,7 +972,7 @@ FloatingWindow {
                                             required property string label
                                             required property string key
                                             required property bool defaultOn
-                                            text: label
+                                            text: Tr.t(label)
                                             checked: page.cfg[key] ?? defaultOn
                                             onClicked: page.edited(key, checked)
                                         }
@@ -969,13 +984,13 @@ FloatingWindow {
                     SettingsGroup {
                         visible: page.section === 3 && page.everywhere
                         Layout.bottomMargin: 24
-                        title: "Your own"
+                        title: Tr.t("Your own")
                         SettingsRow {
-                            title: "Local widgets"
-                            detail: "Put a widget's folder here and it joins the list above. Only add widgets you trust."
+                            title: Tr.t("Local widgets")
+                            detail: Tr.t("Put a widget's folder here and it joins the list above. Only add widgets you trust.")
                             SettingsAction {
-                                text: "Open folder"
-                                Accessible.name: "Open the local widgets folder"
+                                text: Tr.t("Open folder")
+                                Accessible.name: Tr.t("Open the local widgets folder")
                                 onClicked: page.requested("local-widgets")
                             }
                         }
@@ -988,14 +1003,14 @@ FloatingWindow {
                         spacing: 18
                         SettingsGroup {
                             SettingsToggle {
-                                text: "Show folders on the dock"
-                                detail: "Click a folder there to see its files in a stack."
+                                text: Tr.t("Show folders on the dock")
+                                detail: Tr.t("Click a folder there to see its files in a stack.")
                                 checked: page.cfg.stacks ?? true
                                 onClicked: page.edited("stacks", checked)
                             }
                         }
                         SettingsGroup {
-                            title: "Your folders"
+                            title: Tr.t("Your folders")
                             enabled: page.cfg.stacks ?? true
                             opacity: enabled ? 1 : 0.5
                             Repeater {
@@ -1035,18 +1050,18 @@ FloatingWindow {
                                         IconButton {
                                             ink: page.ink
                                             glyph: "close"
-                                            tip: "Take off the dock"
-                                            Accessible.name: "Remove " + folder.modelData + " from the dock"
+                                            tip: Tr.t("Take off the dock")
+                                            Accessible.name: Tr.t("Remove %1 from the dock").arg(folder.modelData)
                                             onClicked: page.edited("folders", page.cfg.folders.filter(path => path !== folder.modelData))
                                         }
                                     }
                                 }
                             }
                             SettingsRow {
-                                title: page.cfg.folders?.length ? "Add another" : "No folders yet"
-                                detail: page.cfg.folders?.length ? "It also stays where it is on your disk." : "Add one to open its files from the dock."
+                                title: page.cfg.folders?.length ? Tr.t("Add another") : Tr.t("No folders yet")
+                                detail: page.cfg.folders?.length ? Tr.t("It also stays where it is on your disk.") : Tr.t("Add one to open its files from the dock.")
                                 SettingsAction {
-                                    text: "Add folder…"
+                                    text: Tr.t("Add folder…")
                                     onClicked: page.requested("folder")
                                 }
                             }
@@ -1059,38 +1074,38 @@ FloatingWindow {
                         Layout.bottomMargin: 24
                         spacing: 18
                         SettingsGroup {
-                            title: "Your profiles"
+                            title: Tr.t("Your profiles")
                             Repeater {
                                 model: page.profiles
                                 SettingsRow {
                                     id: profile
                                     required property var modelData
                                     title: modelData.name
-                                    detail: modelData.current ? "In use" : ""
+                                    detail: modelData.current ? Tr.t("In use") : ""
                                     SettingsAction {
                                         visible: !profile.modelData.current
-                                        text: "Use"
-                                        Accessible.name: "Use the profile " + profile.modelData.name
+                                        text: Tr.t("Use")
+                                        Accessible.name: Tr.t("Use the profile %1").arg(profile.modelData.name)
                                         onClicked: page.profileRequested("use", profile.modelData.name)
                                     }
                                     SettingsAction {
                                         visible: !profile.modelData.current
-                                        text: "Update"
-                                        Accessible.name: "Save the dock as it is now to " + profile.modelData.name
+                                        text: Tr.t("Update")
+                                        Accessible.name: Tr.t("Save the dock as it is now to %1").arg(profile.modelData.name)
                                         onClicked: page.profileRequested("save", profile.modelData.name)
                                     }
                                     IconButton {
                                         ink: page.ink
                                         glyph: "trash"
-                                        tip: "Delete"
-                                        Accessible.name: "Delete the profile " + profile.modelData.name
+                                        tip: Tr.t("Delete")
+                                        Accessible.name: Tr.t("Delete the profile %1").arg(profile.modelData.name)
                                         onClicked: page.profileRequested("delete", profile.modelData.name)
                                     }
                                 }
                             }
                             SettingsRow {
-                                title: page.profiles.length ? "Save as another" : "No profiles yet"
-                                detail: "Layout, apps, widgets and folders, on every monitor."
+                                title: page.profiles.length ? Tr.t("Save as another") : Tr.t("No profiles yet")
+                                detail: Tr.t("Layout, apps, widgets and folders, on every monitor.")
                                 C.TextField {
                                     id: profileName
                                     readonly property bool taken: page.profiles.some(entry => entry.name === text.trim())
@@ -1105,13 +1120,13 @@ FloatingWindow {
                                     leftPadding: 10
                                     maximumLength: 40
                                     validator: RegularExpressionValidator { regularExpression: /[^\/\\.][^\/\\]*/ }
-                                    placeholderText: "Name"
+                                    placeholderText: Tr.t("Name")
                                     placeholderTextColor: page.muted
                                     color: page.ink
                                     selectionColor: Qt.alpha(page.accent, 0.4)
                                     font.pixelSize: 13
                                     selectByMouse: true
-                                    Accessible.name: "Name of the new profile"
+                                    Accessible.name: Tr.t("Name of the new profile")
                                     onAccepted: submit()
                                     background: Rectangle {
                                         radius: 7
@@ -1120,30 +1135,30 @@ FloatingWindow {
                                     }
                                 }
                                 SettingsAction {
-                                    text: "Save"
+                                    text: Tr.t("Save")
                                     enabled: !!profileName.text.trim() && !profileName.taken
-                                    Accessible.name: "Save a new profile"
+                                    Accessible.name: Tr.t("Save a new profile")
                                     onClicked: profileName.submit()
                                 }
                             }
                         }
                         SettingsGroup {
-                            title: "Backup"
+                            title: Tr.t("Backup")
                             SettingsRow {
-                                title: "Save to a file"
-                                detail: "Your settings, profiles and local widgets. Notes, tokens and VPN addresses stay out."
+                                title: Tr.t("Save to a file")
+                                detail: Tr.t("Your settings, profiles and local widgets. Notes, tokens and VPN addresses stay out.")
                                 SettingsAction {
-                                    text: "Save…"
-                                    Accessible.name: "Save a backup to a file"
+                                    text: Tr.t("Save…")
+                                    Accessible.name: Tr.t("Save a backup to a file")
                                     onClicked: page.requested("export")
                                 }
                             }
                             SettingsRow {
-                                title: "Restore from a file"
-                                detail: "Replaces how the dock is set up now."
+                                title: Tr.t("Restore from a file")
+                                detail: Tr.t("Replaces how the dock is set up now.")
                                 SettingsAction {
-                                    text: "Restore…"
-                                    Accessible.name: "Restore a backup from a file"
+                                    text: Tr.t("Restore…")
+                                    Accessible.name: Tr.t("Restore a backup from a file")
                                     onClicked: page.requested("import")
                                 }
                             }

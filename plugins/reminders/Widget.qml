@@ -18,20 +18,20 @@ ToolButton {
     readonly property bool keepOpen: panel.visible
     readonly property int pendingCount: service?.pendingCount ?? 0
     readonly property int overdueCount: service?.overdue.length ?? 0
-    Accessible.name: "Reminders, " + pendingCount + " to do" + (overdueCount ? ", " + overdueCount + " overdue" : "")
+    Accessible.name: Tr.t("Reminders") + ", " + Tr.t("%1 to do").arg(pendingCount) + (overdueCount ? ", " + Tr.t("%1 overdue").arg(overdueCount) : "")
     implicitWidth: compact ? host.edge : host.edge + dockExtraWidth
     implicitHeight: host.edge
     padding: 5
     onClicked: panel.visible = !panel.visible
     function dayTitle(day) {
         if (day === service.today)
-            return "Today";
+            return Tr.t("Today");
         const date = new Date(day + "T12:00:00");
         const yesterday = new Date();
         yesterday.setDate(yesterday.getDate() - 1);
         if (day === service.dayKey(yesterday))
-            return "Yesterday";
-        return Qt.formatDate(date, date.getFullYear() === new Date().getFullYear() ? "ddd, d MMM" : "ddd, d MMM yyyy");
+            return Tr.t("Yesterday");
+        return Tr.date(date, date.getFullYear() === new Date().getFullYear() ? "ddd, d MMM" : "ddd, d MMM yyyy");
     }
 
     // A desk-calendar page: a binding strip in the reminder tone and the day of the month.
@@ -58,7 +58,7 @@ ToolButton {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: parent.height * 0.1
-            text: Qt.formatDate(new Date((tile.service?.today ?? "") + "T12:00:00"), "d")
+            text: Tr.date(new Date((tile.service?.today ?? "") + "T12:00:00"), "d")
             color: tile.host.ink
             font.pixelSize: Math.round(parent.height * 0.46)
             font.weight: Font.DemiBold
@@ -99,13 +99,13 @@ ToolButton {
             Layout.fillWidth: true
             spacing: 0
             Text {
-                text: "Reminders"
+                text: Tr.t("Reminders")
                 font.pixelSize: 10
                 color: tile.muted
             }
             Text {
                 Layout.fillWidth: true
-                text: tile.pendingCount ? tile.pendingCount + " to do" : "All done"
+                text: tile.pendingCount ? Tr.t("%1 to do").arg(tile.pendingCount) : Tr.t("All done")
                 elide: Text.ElideRight
                 font.pixelSize: 12
                 font.weight: Font.DemiBold
@@ -147,10 +147,10 @@ ToolButton {
         invalid: !!text.trim() && tile.service?.parseTime(text) === null
         Layout.preferredWidth: 86
         leftPadding: 28
-        placeholderText: "Time"
+        placeholderText: Tr.t("Time")
         maximumLength: 5
         font.features: { "tnum": 1 }
-        Accessible.name: "Time, optional"
+        Accessible.name: Tr.t("Time, optional")
         LineIcon {
             x: 9
             anchors.verticalCenter: parent.verticalCenter
@@ -167,9 +167,9 @@ ToolButton {
         host: tile.host
         preferredWidth: 560
         fixedHeight: 610
-        title: Qt.formatDate(new Date((tile.service?.today ?? "") + "T12:00:00"), "dddd")
-        subtitle: Qt.formatDate(new Date((tile.service?.today ?? "") + "T12:00:00"), "d MMMM yyyy")
-                  + (tile.pendingCount ? ", " + tile.pendingCount + " to do" : "")
+        title: Tr.date(new Date((tile.service?.today ?? "") + "T12:00:00"), "dddd")
+        subtitle: Tr.date(new Date((tile.service?.today ?? "") + "T12:00:00"), "d MMMM yyyy")
+                  + (tile.pendingCount ? ", " + Tr.t("%1 to do").arg(tile.pendingCount) : "")
         leading: DayMark {
             width: 40
             height: 40
@@ -242,9 +242,9 @@ ToolButton {
             tone: tile.tone
             current: panel.view
             model: [
-                {id: "days", label: "Days"},
-                {id: "upcoming", label: "Upcoming"},
-                {id: "history", label: "History", count: panel.doneCount}
+                {id: "days", label: Tr.t("Days")},
+                {id: "upcoming", label: Tr.t("Upcoming")},
+                {id: "history", label: Tr.t("History"), count: panel.doneCount}
             ]
             onPicked: id => {
                 panel.view = id;
@@ -260,13 +260,13 @@ ToolButton {
             IconButton {
                 ink: tile.host.ink
                 glyph: "back"
-                tip: "Previous day"
+                tip: Tr.t("Previous day")
                 enabled: !!panel.selectedDay
                 onClicked: panel.stepDay(-1)
             }
             Text {
                 Layout.fillWidth: true
-                text: panel.selectedDay ? tile.dayTitle(panel.selectedDay) + " · " + Qt.formatDate(new Date(panel.selectedDay + "T12:00:00"), "d MMM") : ""
+                text: panel.selectedDay ? tile.dayTitle(panel.selectedDay) + " · " + Tr.date(new Date(panel.selectedDay + "T12:00:00"), "d MMM") : ""
                 color: tile.host.ink
                 font.pixelSize: 14
                 font.weight: Font.DemiBold
@@ -274,7 +274,7 @@ ToolButton {
             IconButton {
                 ink: tile.host.ink
                 glyph: "chevron"
-                tip: "Next day"
+                tip: Tr.t("Next day")
                 enabled: !!panel.selectedDay
                 onClicked: panel.stepDay(1)
             }
@@ -282,7 +282,7 @@ ToolButton {
                 ink: tile.host.ink
                 tone: tile.tone
                 glyph: "calendar"
-                label: "Today"
+                label: Tr.t("Today")
                 enabled: !!tile.service && panel.selectedDay !== tile.service.today
                 onClicked: panel.selectDay(tile.service.today)
             }
@@ -303,13 +303,13 @@ ToolButton {
                 TextField {
                     id: composer
                     Layout.fillWidth: true
-                    placeholderText: "Add a reminder"
+                    placeholderText: Tr.t("Add a reminder")
                     placeholderTextColor: tile.muted
                     color: tile.host.ink
                     selectByMouse: true
                     maximumLength: 500
                     font.pixelSize: 14
-                    Accessible.name: "New reminder"
+                    Accessible.name: Tr.t("New reminder")
                     background: Item {}
                     onAccepted: panel.addFromComposer()
                     KeyNavigation.tab: composerTime
@@ -324,7 +324,7 @@ ToolButton {
                     primary: true
                     enabled: !!tile.service?.loaded && !!composer.text.trim() && !composerTime.invalid
                     glyph: "plus"
-                    label: "Add"
+                    label: Tr.t("Add")
                     onClicked: panel.addFromComposer()
                 }
             }
@@ -332,7 +332,7 @@ ToolButton {
         Text {
             Layout.fillWidth: true
             visible: (panel.view === "days" && composerTime.invalid) || !!tile.service?.error
-            text: panel.view === "days" && composerTime.invalid ? "Write the time as 15:30, 9h or 18." : tile.service?.error ?? ""
+            text: panel.view === "days" && composerTime.invalid ? Tr.t("Write the time as 15:30, 9h or 18.") : tile.service?.error ?? ""
             textFormat: Text.PlainText
             color: tile.danger
             font.pixelSize: 12
@@ -354,8 +354,8 @@ ToolButton {
                 Text {
                     visible: !panel.groups.length
                     Layout.fillWidth: true
-                    text: !tile.service?.loaded ? "Loading reminders…" : panel.view === "history" ? "No completed reminders yet"
-                        : panel.view === "upcoming" ? "No upcoming reminders" : "No reminders for this day"
+                    text: !tile.service?.loaded ? Tr.t("Loading reminders…") : panel.view === "history" ? Tr.t("No completed reminders yet")
+                        : panel.view === "upcoming" ? Tr.t("No upcoming reminders") : Tr.t("No reminders for this day")
                     color: tile.muted
                     font.pixelSize: 13
                     wrapMode: Text.WordWrap
@@ -372,7 +372,7 @@ ToolButton {
                             ink: tile.host.ink
                             Layout.leftMargin: 4
                             Layout.bottomMargin: 3
-                            title: tile.dayTitle(group.modelData.day) + (panel.view === "days" && group.modelData.day !== panel.selectedDay ? " · Overdue" : "")
+                            title: tile.dayTitle(group.modelData.day) + (panel.view === "days" && group.modelData.day !== panel.selectedDay ? " · " + Tr.t("Overdue") : "")
                             count: group.modelData.count
                             countColor: panel.view === "days" && group.modelData.day !== panel.selectedDay ? tile.danger : tile.tone
                         }
@@ -396,7 +396,7 @@ ToolButton {
             Text {
                 Layout.fillWidth: true
                 visible: panel.confirmClear
-                text: "Delete all completed reminders?"
+                text: Tr.t("Delete all completed reminders?")
                 color: tile.danger
                 wrapMode: Text.WordWrap
             }
@@ -404,7 +404,7 @@ ToolButton {
                 visible: panel.confirmClear
                 ink: tile.host.ink
                 glyph: "close"
-                label: "Cancel"
+                label: Tr.t("Cancel")
                 onClicked: panel.confirmClear = false
             }
             IconButton {
@@ -412,7 +412,7 @@ ToolButton {
                 tone: tile.tone
                 danger: true
                 glyph: "trash"
-                label: panel.confirmClear ? "Delete history" : "Clear history"
+                label: panel.confirmClear ? Tr.t("Delete history") : Tr.t("Clear history")
                 onClicked: {
                     if (panel.confirmClear) {
                         tile.service.clearDone();
@@ -451,7 +451,7 @@ ToolButton {
                 implicitWidth: 26
                 implicitHeight: 26
                 focusPolicy: Qt.TabFocus
-                Accessible.name: row.item.done ? "Mark as not done" : "Mark as done"
+                Accessible.name: row.item.done ? Tr.t("Mark as not done") : Tr.t("Mark as done")
                 onClicked: tile.service.toggle(row.item.id)
                 contentItem: Item {
                     Rectangle {
@@ -513,7 +513,7 @@ ToolButton {
                     id: editText
                     Layout.fillWidth: true
                     maximumLength: 500
-                    Accessible.name: "Reminder text"
+                    Accessible.name: Tr.t("Reminder text")
                     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
                     Keys.onEscapePressed: row.editor.editing = ""
                     onAccepted: if (tile.service.update(row.item.id, text, editTime.text, editDay.text)) row.editor.editing = ""
@@ -525,7 +525,7 @@ ToolButton {
                     maximumLength: 10
                     placeholderText: "YYYY-MM-DD"
                     font.features: { "tnum": 1 }
-                    Accessible.name: "Scheduled date, YYYY-MM-DD"
+                    Accessible.name: Tr.t("Scheduled date, YYYY-MM-DD")
                     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
                     Keys.onEscapePressed: row.editor.editing = ""
                     onAccepted: if (tile.service.update(row.item.id, editText.text, editTime.text, text)) row.editor.editing = ""
@@ -542,7 +542,7 @@ ToolButton {
                     tone: tile.tone
                     primary: true
                     glyph: "check"
-                    tip: "Save"
+                    tip: Tr.t("Save")
                     enabled: !!editText.text.trim() && !editTime.invalid && !editDay.invalid
                     onClicked: if (tile.service.update(row.item.id, editText.text, editTime.text, editDay.text)) row.editor.editing = ""
                 }
@@ -569,7 +569,7 @@ ToolButton {
                 ink: tile.host.ink
                 tone: tile.tone
                 glyph: "calendar"
-                tip: "Move to today"
+                tip: Tr.t("Move to today")
                 onClicked: tile.service.moveToToday(row.item.id)
             }
             IconButton {
@@ -578,7 +578,7 @@ ToolButton {
                 tone: tile.tone
                 danger: true
                 glyph: "trash"
-                tip: "Delete"
+                tip: Tr.t("Delete")
                 onClicked: tile.service.remove(row.item.id)
             }
         }

@@ -55,7 +55,7 @@ RowLayout {
         ink: header.ink
         tone: header.tone
         glyph: "close"
-        tip: "Close"
+        tip: Tr.t("Close")
         onClicked: header.closeRequested()
     }
 }

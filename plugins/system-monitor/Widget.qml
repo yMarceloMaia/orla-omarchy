@@ -20,14 +20,14 @@ ToolButton {
     readonly property color muted: Qt.alpha(host.ink, 0.7)
     readonly property color temperatureInk: surface.hslLightness > 0.5 ? "#875118" : "#f1c082"
     readonly property var metrics: [
-        {name: "CPU", value: percent(sample?.cpu), detail: "Total system load",
+        {name: "CPU", value: percent(sample?.cpu), detail: Tr.t("Total system load"),
             fraction: Number.isFinite(sample?.cpu) ? sample.cpu / 100 : NaN},
         {name: "RAM", value: memoryPercent(sample?.ram), detail: memoryDetail(sample?.ram), fraction: memoryRatio(sample?.ram)},
-        {name: "Swap", value: memoryPercent(sample?.swap), detail: memoryDetail(sample?.swap), fraction: memoryRatio(sample?.swap)},
-        {name: "Temp", value: sample?.temperature ? Math.round(sample.temperature.celsius) + "°C" : "—",
-            detail: sample?.temperature?.source ?? "CPU temperature sensor unavailable", fraction: NaN}
+        {name: Tr.t("Swap"), value: memoryPercent(sample?.swap), detail: memoryDetail(sample?.swap), fraction: memoryRatio(sample?.swap)},
+        {name: Tr.t("Temp"), value: sample?.temperature ? Math.round(sample.temperature.celsius) + "°C" : "—",
+            detail: sample?.temperature?.source ?? Tr.t("CPU temperature sensor unavailable"), fraction: NaN}
     ]
-    Accessible.name: "System Monitor"
+    Accessible.name: Tr.t("System Monitor")
     implicitWidth: compact ? host.edge : host.edge + dockExtraWidth
     implicitHeight: host.edge
     horizontalPadding: compact ? 3 : 8
@@ -53,10 +53,10 @@ ToolButton {
     }
     function memoryDetail(memory) {
         if (!memory)
-            return "Reading unavailable";
+            return Tr.t("Reading unavailable");
         if (!memory.total)
-            return "No swap configured";
-        return bytes(memory.used) + " of " + bytes(memory.total);
+            return Tr.t("No swap configured");
+        return Tr.t("%1 of %2").arg(bytes(memory.used)).arg(bytes(memory.total));
     }
 
     component MeterGlyph: Rectangle {
@@ -190,8 +190,8 @@ ToolButton {
             PanelHeader {
                 ink: widget.host.ink
                 tone: widget.host.accent
-                title: "System Monitor"
-                subtitle: widget.sample ? "Updates every 2 seconds" : "Waiting for the first reading"
+                title: Tr.t("System Monitor")
+                subtitle: widget.sample ? Tr.t("Updates every 2 seconds") : Tr.t("Waiting for the first reading")
                 onCloseRequested: details.visible = false
                 leading: MeterGlyph {
                     width: 36
@@ -211,7 +211,7 @@ ToolButton {
                         Text {
                             Layout.fillWidth: true
                             textFormat: Text.PlainText
-                            text: metric.index === 3 ? "CPU temperature" : metric.reading.name
+                            text: metric.index === 3 ? Tr.t("CPU temperature") : metric.reading.name
                             font.weight: Font.Medium
                             color: widget.host.ink
                         }
@@ -245,7 +245,7 @@ ToolButton {
                 ink: widget.host.ink
                 tone: widget.host.accent
                 glyph: "terminal"
-                label: "Open btop"
+                label: Tr.t("Open btop")
                 onClicked: {
                     details.visible = false;
                     Quickshell.execDetached(["systemd-run", "--user", "--scope", "--quiet", "--collect",

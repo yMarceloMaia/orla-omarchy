@@ -64,7 +64,7 @@ ToolButton {
     implicitHeight: host.edge + (host.vertical ? stripLength : 0)
     padding: inline ? 0 : 5
     focusPolicy: inline ? Qt.NoFocus : Qt.StrongFocus
-    Accessible.name: "Status center"
+    Accessible.name: Tr.t("Status center")
     HoverHandler { enabled: !tile.inline; cursorShape: Qt.PointingHandCursor }
     onClicked: if (!inline) panel.visible = !panel.visible
     // Counted once per dock: the toggles need to know what is on while they are in sight.
@@ -235,7 +235,7 @@ ToolButton {
             height: tile.host.edge
             padding: 0
             hoverEnabled: true
-            Accessible.name: "Status center"
+            Accessible.name: Tr.t("Status center")
             onHoveredChanged: tile.host.tip(more, hovered)
             onClicked: panel.visible = !panel.visible
             HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -339,7 +339,7 @@ ToolButton {
         readonly property bool alert: targets.some(each => each.active === true && each.useActiveColor !== false)
         readonly property bool open: !!tile.popoutOwner && tile.popoutApi === api
         readonly property bool on: !!entry.toggle && target?.effectiveActive === true
-        readonly property string live: entry.toggle ? (target ? Status.state(entry, on, target.tooltipText) : "") : Status.live(targets.map(each => each.tooltipText), entry.name)
+        readonly property string live: entry.toggle ? (target ? Tr.t(Status.state(entry, on, target.tooltipText)) : "") : Status.live(targets.map(each => each.tooltipText), entry.name)
         // The tooltip of the icon under the pointer, for widgets with several.
         property string hint: ""
         function press(button) {
@@ -437,7 +437,7 @@ ToolButton {
             Text {
                 id: detail
                 width: parent.width
-                text: tile.arranging && chip.chosen && !tile.inline ? (tile.onStrip(chip.entry.id) ? "On the dock" : "On the dock when there is room") : tile.arranging && chip.hiddenByUser ? "Hidden" : tile.arranging && !chip.showing ? "Nothing to show right now" : chip.hint || chip.live || chip.entry.description
+                text: tile.arranging && chip.chosen && !tile.inline ? (tile.onStrip(chip.entry.id) ? Tr.t("On the dock") : Tr.t("On the dock when there is room")) : tile.arranging && chip.hiddenByUser ? Tr.t("Hidden") : tile.arranging && !chip.showing ? Tr.t("Nothing to show right now") : chip.hint || chip.live || chip.entry.description
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: chip.alert ? Commons.Color.bar.active : Qt.alpha(tile.host.ink, chip.hint || chip.live ? 0.74 : 0.52)
@@ -457,7 +457,7 @@ ToolButton {
                 tone: tile.host.accent
                 primary: tile.arranging && chip.pinned
                 glyph: chip.pinned ? "pinned" : "pin"
-                tip: chip.pinned ? "Unpin" : "Pin to the top"
+                tip: chip.pinned ? Tr.t("Unpin") : Tr.t("Pin to the top")
                 focusPolicy: Qt.NoFocus
                 onClicked: tile.host.savePreference("pinned", Status.toggled(tile.pinned, chip.entry.id))
             }
@@ -470,7 +470,7 @@ ToolButton {
                 tone: tile.host.accent
                 primary: chip.chosen
                 glyph: "dock"
-                tip: chip.chosen ? "Take off the dock" : "Show on the dock"
+                tip: chip.chosen ? Tr.t("Take off the dock") : Tr.t("Show on the dock")
                 focusPolicy: Qt.NoFocus
                 onClicked: tile.host.savePreference("onDock", Status.toggled(tile.onDock, chip.entry.id))
             }
@@ -480,7 +480,7 @@ ToolButton {
                 implicitHeight: 24
                 ink: tile.host.ink
                 glyph: chip.hiddenByUser ? "eye-off" : "eye"
-                tip: chip.hiddenByUser ? "Show in the status center" : "Hide from the status center"
+                tip: chip.hiddenByUser ? Tr.t("Show in the status center") : Tr.t("Hide from the status center")
                 focusPolicy: Qt.NoFocus
                 onClicked: tile.host.savePreference("hidden", Status.toggled(tile.hiddenIds, chip.entry.id))
             }
@@ -497,10 +497,10 @@ ToolButton {
         fullSurface: true
         preferredWidth: 620
         maxHeight: 680
-        title: "Status center"
-        subtitle: !tile.omarchyShell ? "Needs Orla running as an Omarchy shell plugin"
-            : tile.arranging ? tile.inline ? "Pin what you use most and hide the rest" : "Pin, hide, or put widgets on the dock"
-            : tile.showingCount + (tile.showingCount === 1 ? " widget" : " widgets") + " from Omarchy's bar"
+        title: Tr.t("Status center")
+        subtitle: !tile.omarchyShell ? Tr.t("Needs Orla running as an Omarchy shell plugin")
+            : tile.arranging ? tile.inline ? Tr.t("Pin what you use most and hide the rest") : Tr.t("Pin, hide, or put widgets on the dock")
+            : Tr.n(tile.showingCount, "1 widget from Omarchy's bar", "%1 widgets from Omarchy's bar")
         leading: Rectangle {
             width: 36
             height: 36
@@ -520,8 +520,8 @@ ToolButton {
             tone: tile.host.accent
             primary: tile.arranging
             glyph: tile.arranging ? "check" : "edit"
-            label: tile.arranging ? "Done" : ""
-            tip: "Choose widgets"
+            label: tile.arranging ? Tr.t("Done") : ""
+            tip: Tr.t("Choose widgets")
             onClicked: {
                 tile.closePopout();
                 tile.arranging = !tile.arranging;
@@ -586,13 +586,13 @@ ToolButton {
             leftPadding: 32
             rightPadding: 8
             verticalAlignment: TextInput.AlignVCenter
-            placeholderText: "Search"
+            placeholderText: Tr.t("Search")
             placeholderTextColor: Qt.alpha(tile.host.ink, 0.5)
             color: tile.host.ink
             selectByMouse: true
             font.family: Qt.application.font.family
             font.pixelSize: 13
-            Accessible.name: "Search widgets"
+            Accessible.name: Tr.t("Search widgets")
             onTextChanged: {
                 // The panel keeps its height while results come and go.
                 if (text && !tile.query)
@@ -648,7 +648,7 @@ ToolButton {
                         spacing: 7
                         SectionLabel {
                             ink: tile.host.ink
-                            title: group.modelData.name
+                            title: Tr.t(group.modelData.name)
                         }
                         Flow {
                             id: flow
@@ -685,7 +685,7 @@ ToolButton {
                 anchors.centerIn: parent
                 width: parent.width - 40
                 visible: !!tile.query && !tile.groups.some((_, index) => (groupList.itemAt(index)?.listedCount ?? 0) > 0)
-                text: "No widget matches “" + tile.query.trim() + "”"
+                text: Tr.t("No widget matches “%1”").arg(tile.query.trim())
                 textFormat: Text.PlainText
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
@@ -696,8 +696,8 @@ ToolButton {
         Text {
             Layout.fillWidth: true
             visible: !!tile.omarchyShell && !tile.query && !tile.arranging && !tile.showingCount
-            text: !tile.entries.length ? "Omarchy's bar has no widgets to show here. Add some to the bar and they appear in this panel."
-                : "Every widget is hidden or has nothing to show right now. Use the pencil above to choose what appears."
+            text: !tile.entries.length ? Tr.t("Omarchy's bar has no widgets to show here. Add some to the bar and they appear in this panel.")
+                : Tr.t("Every widget is hidden or has nothing to show right now. Use the pencil above to choose what appears.")
             textFormat: Text.PlainText
             color: tile.muted
             font.pixelSize: 13

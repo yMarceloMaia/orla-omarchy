@@ -7,7 +7,7 @@ ToolButton {
     required property bool busy
     required property color ink
     enabled: !busy
-    text: busy ? "Refreshing…" : "Refresh"
+    text: busy ? Tr.t("Refreshing…") : Tr.t("Refresh")
     Accessible.name: text
     horizontalPadding: 10
     verticalPadding: 5

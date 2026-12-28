@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import "../../components"
 
 MediaTile {
     id: widget
@@ -23,7 +24,7 @@ MediaTile {
     vertical: host.vertical
     leftEdge: host.leftEdge
     topEdge: host.topEdge === true
-    Accessible.name: "Media Player"
+    Accessible.name: Tr.t("Media Player")
 
     TapHandler {
         acceptedButtons: Qt.RightButton

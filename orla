@@ -92,7 +92,7 @@ def dispatch(expr):
         raise RuntimeError("Hyprland rejected the operation")
 
 
-VISUAL_DEFAULTS = dict(extraClaudeProfile=None, githubExcludedOrg="", islands=False, dockLayout=None, dockFinish="classic", tileFill="classic", grassfieldTransitions=False, fileTray=True, usageCompact=False, githubCompact=False, usageWidget=False, githubWidget=False, mediaPlayer=True, glass=True, glassTransparency=60, panelGlassTransparency=None, dockRounding=None, dockExtraThickness=0, dockDepth=False, fillEdge=False, reduceMotion=False, launchAnimation=True, indicators=True, badges=True, slimIndicatorStyle="line", slimLayout=None, segmentLayout=None, windowEffect="swoop", monitors={}, appearance="system")
+VISUAL_DEFAULTS = dict(extraClaudeProfile=None, githubExcludedOrg="", islands=False, dockLayout=None, dockFinish="classic", tileFill="classic", grassfieldTransitions=False, fileTray=True, usageCompact=False, githubCompact=False, usageWidget=False, githubWidget=False, mediaPlayer=True, glass=True, glassTransparency=60, panelGlassTransparency=None, dockRounding=None, dockExtraThickness=0, dockDepth=False, fillEdge=False, reduceMotion=False, launchAnimation=True, indicators=True, badges=True, slimIndicatorStyle="line", slimLayout=None, segmentLayout=None, windowEffect="swoop", monitors={}, appearance="system", language="system")
 theme_path = Path(os.getenv("XDG_STATE_HOME", Path.home() / ".local/state")) / "omarchy/current/theme/colors.toml"
 visual_cache = {}
 visual_checked = -10.
@@ -288,7 +288,7 @@ def window_action(action, address):
         focus(target(w))
     elif action == "force":
         pid = w["pid"]
-        if pid > 1 and confirm("Force quit the app? Unsaved changes will be lost."):
+        if pid > 1 and confirm(tr("Force quit the app? Unsaved changes will be lost.")):
             if any(c["address"] == address and c["pid"] == pid for c in query("clients")):
                 os.kill(pid, signal.SIGKILL)
 
@@ -305,8 +305,22 @@ def focus(what):
         raise RuntimeError(result)
 
 
+def tr(text):
+    """What the dock says, in its language, for the few windows that open from here. See components/Tr.qml."""
+    language = settings().get("language", "system")
+    try:
+        if language == "system":
+            language = (Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "omarchy/language").read_text().strip()
+        if re.match(r"pt\b", language):
+            catalog = (ROOT / "components/Portuguese.js").read_text()
+            return json.loads(catalog[catalog.index("{"):catalog.rindex("}") + 1]).get(text, text)
+    except (OSError, ValueError, TypeError):
+        pass
+    return text
+
+
 def confirm(message):
-    return subprocess.call(["zenity", "--question", "--default-cancel", "--text", message]) == 0
+    return subprocess.call(["zenity", "--question", "--default-cancel", "--no-markup", "--text", message]) == 0
 
 
 def grassfield_window(action, address, coordinates):
@@ -591,27 +605,27 @@ def choose_file(*options):
 
 def export_backup(file=None):
     name = time.strftime("orla-%Y-%m-%d.zip")
-    target = Path(file).expanduser() if file else choose_file("--save", "--title=Save a backup of Orla", "--filename=" + str(Path.home() / name))
+    target = Path(file).expanduser() if file else choose_file("--save", "--title=" + tr("Save a backup of Orla"), "--filename=" + str(Path.home() / name))
     if target:
         backup.export(target, {k: v for k, v in settings().items() if not backup.MOMENTARY.fullmatch(k)}, CONFIG.parent)
-        tell(f"Backup saved to {target}")
+        tell(tr("Backup saved to %1").replace("%1", str(target)))
 
 
 def import_backup(file=None):
-    source = Path(file).expanduser() if file else choose_file("--title=Restore a backup of Orla")
+    source = Path(file).expanduser() if file else choose_file("--title=" + tr("Restore a backup of Orla"))
     if not source:
         return
     new, saved, plugins = backup.read(source, first_settings())
-    question = "Set the dock up as in this backup? How it is set up now is kept in settings.previous.json."
+    question = tr("Set the dock up as in this backup? How it is set up now is kept in settings.previous.json.")
     widgets = sorted({path.parts[0] for path in plugins})
     if widgets:
         # They are programs: whoever made the backup decides what they do.
-        question += "\n\nIt also brings local widgets, which run on this computer. Only go on if you trust where the backup came from:\n" + "\n".join("• " + w for w in widgets)
+        question += "\n\n" + tr("It also brings local widgets, which run on this computer. Only go on if you trust where the backup came from:") + "\n" + "\n".join("• " + w for w in widgets)
     if not confirm(question):
         return
     backup.restore(CONFIG.parent, saved, plugins)
     replace_settings(new)
-    tell("The backup was restored")
+    tell(tr("The backup was restored"))
 
 
 def profile(action, name):
@@ -623,7 +637,7 @@ def profile(action, name):
     elif action == "use":
         replace_settings(json.loads(path.read_text()))
     elif action == "delete":
-        if confirm(f"Delete the profile “{path.stem}”? The dock stays as it is."):
+        if confirm(tr("Delete the profile “%1”? The dock stays as it is.").replace("%1", path.stem)):
             path.unlink()
     else:
         raise SystemExit("orla profile save | use | delete NAME")
@@ -725,14 +739,14 @@ def main(action, *args):
         workspace = next((w["workspace"]["name"] for w in query("clients") if parked(w)), PARK)
         dispatch(f'hl.dsp.workspace.toggle_special({json.dumps(workspace.removeprefix("special:"))})')
     elif action == "empty":
-        if confirm("Permanently empty the trash?"):
+        if confirm(tr("Permanently empty the trash?")):
             run("gio", "trash", "--empty")
     elif action == "local-widgets":
         folder = CONFIG.parent / "plugins"
         folder.mkdir(parents=True, exist_ok=True)
         run("xdg-open", str(folder))
     elif action == "folder":
-        choice = subprocess.run(["zenity", "--file-selection", "--directory", "--title=Add a folder to the dock"], capture_output=True, text=True)
+        choice = subprocess.run(["zenity", "--file-selection", "--directory", "--title=" + tr("Add a folder to the dock")], capture_output=True, text=True)
         if choice.returncode == 0:
             cfg = settings()
             cfg["folders"] = list(dict.fromkeys([*cfg["folders"], choice.stdout.rstrip("\n")]))

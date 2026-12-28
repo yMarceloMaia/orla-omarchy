@@ -49,7 +49,7 @@ Rectangle {
     readonly property int iconEdge: slim ? (vertical ? 14 : 18) : Math.max(12, Math.round(iconSize * (vertical ? 0.37 : 0.68)))
     readonly property int extraEdge: Math.round(extraThickness * (vertical ? 0.37 : 0.68))
 
-    Accessible.name: "Live dock preview"
+    Accessible.name: Tr.t("Live dock preview")
     radius: 12
     clip: true
     gradient: Gradient {
@@ -82,7 +82,7 @@ Rectangle {
         // On the side the dock leaves free.
         y: preview.topEdge ? parent.height - height - 13 : 13
         anchors.horizontalCenter: parent.horizontalCenter
-        text: "Live preview"
+        text: Tr.t("Live preview")
         font.pixelSize: 11
         font.weight: Font.Medium
         color: preview.lightMode ? "#354052" : "#d8e1ef"

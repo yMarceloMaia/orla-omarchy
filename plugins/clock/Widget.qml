@@ -10,6 +10,7 @@ import "BrazilHolidays.js" as BrazilHolidays
 ToolButton {
     id: tile
     required property var host
+    locale: Tr.locale
     readonly property int dockExtraWidth: 48
     readonly property bool compact: host.vertical || host.compact
     readonly property bool keepOpen: panel.visible
@@ -33,7 +34,7 @@ ToolButton {
     implicitWidth: ownsSlim && !host.vertical ? slimClock.implicitWidth : host.edge + (compact ? 0 : dockExtraWidth)
     implicitHeight: ownsSlim && host.vertical ? slimClock.implicitHeight : host.edge
     padding: ownsSlim ? 0 : 3
-    Accessible.name: timeText + ", " + dateText + ". Open calendar"
+    Accessible.name: timeText + ", " + dateText + ". " + Tr.t("Open calendar")
     onClicked: panel.visible = !panel.visible
     onHoveredChanged: host.tip(tile, hovered)
     HoverHandler { enabled: tile.enabled; cursorShape: Qt.PointingHandCursor }
@@ -64,7 +65,7 @@ ToolButton {
             implicitHeight: 24
             padding: 0
             text: tile.locale.standaloneMonthName(mini.month, Locale.LongFormat)
-            Accessible.name: "Open " + text
+            Accessible.name: Tr.t("Open %1").arg(text)
             onClicked: tile.openMonth(mini.month)
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             contentItem: Text {
@@ -165,7 +166,7 @@ ToolButton {
         }
         horizontalMargin: 8.75
         pressFeedbackButtons: Qt.NoButton
-        text: clock.date.toLocaleString(Qt.locale(Commons.I18n.formatLocale), tile.barFormat.replace(/ww/g, BrazilHolidays.isoWeek(clock.date)))
+        text: clock.date.toLocaleString(Tr.portuguese ? Tr.locale : Qt.locale(Commons.I18n.formatLocale), tile.barFormat.replace(/ww/g, BrazilHolidays.isoWeek(clock.date)))
         onPressed: panel.visible = !panel.visible
     }
 
@@ -222,7 +223,7 @@ ToolButton {
             Layout.fillWidth: true
             Text {
                 Layout.fillWidth: true
-                text: tile.yearView ? tile.viewedYear : tile.viewedMonth.toLocaleDateString(tile.locale, "MMMM yyyy")
+                text: tile.yearView ? tile.viewedYear : Tr.date(tile.viewedMonth, "MMMM yyyy")
                 elide: Text.ElideRight
                 color: tile.host.ink
                 font.pixelSize: 14
@@ -233,26 +234,26 @@ ToolButton {
                 tone: tile.host.accent
                 primary: tile.yearView
                 glyph: "grid"
-                label: tile.yearView ? "Month" : "Year"
+                label: tile.yearView ? Tr.t("Month") : Tr.t("Year")
                 onClicked: tile.host.savePreference("yearView", !tile.yearView)
             }
             IconButton {
                 ink: tile.host.ink
                 tone: tile.host.accent
                 glyph: "calendar"
-                tip: "Today"
+                tip: Tr.t("Today")
                 onClicked: tile.viewedMonth = clock.date
             }
             IconButton {
                 ink: tile.host.ink
                 glyph: "back"
-                tip: tile.yearView ? "Previous year" : "Previous month"
+                tip: tile.yearView ? Tr.t("Previous year") : Tr.t("Previous month")
                 onClicked: tile.step(-1)
             }
             IconButton {
                 ink: tile.host.ink
                 glyph: "chevron"
-                tip: tile.yearView ? "Next year" : "Next month"
+                tip: tile.yearView ? Tr.t("Next year") : Tr.t("Next month")
                 onClicked: tile.step(1)
             }
         }

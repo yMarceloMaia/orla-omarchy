@@ -25,7 +25,7 @@ ToolButton {
     width: edge
     height: edge
     padding: 4
-    Accessible.name: "File Tray, " + (files.count === 1 ? "1 item" : files.count + " items")
+    Accessible.name: Tr.t("File Tray") + ", " + Tr.n(files.count, "1 item", "%1 items")
     onClicked: drawer.open()
     function localUris(event) {
         return Array.from(event.urls || [], u => u.toString()).filter(u => /^file:\/\/\/(?!\/)/i.test(u) || /^file:\/\/localhost\//i.test(u));
@@ -171,8 +171,8 @@ ToolButton {
                 PanelHeader {
                     ink: tray.ink
                     tone: tray.accent
-                    title: "File Tray"
-                    subtitle: !tray.files.count ? "Empty" : tray.files.count === 1 ? "1 item" : tray.files.count + " items"
+                    title: Tr.t("File Tray")
+                    subtitle: !tray.files.count ? Tr.t("Empty") : Tr.n(tray.files.count, "1 item", "%1 items")
                     onCloseRequested: drawer.close()
                     leading: Rectangle {
                         width: 36
@@ -193,7 +193,7 @@ ToolButton {
                         tone: tray.accent
                         danger: true
                         glyph: "trash"
-                        tip: "Clear the tray"
+                        tip: Tr.t("Clear the tray")
                         onClicked: tray.files.clear()
                     }
                 }
@@ -208,7 +208,7 @@ ToolButton {
                         anchors.leftMargin: 9
                         verticalAlignment: Text.AlignVCenter
                         color: drawerReceiver.containsDrag ? tray.accent : Qt.alpha(tray.ink, 0.76)
-                        text: drawerReceiver.containsDrag ? "Drop to add to the tray" : "Drop files here, then drag them out to any app"
+                        text: drawerReceiver.containsDrag ? Tr.t("Drop to add to the tray") : Tr.t("Drop files here, then drag them out to any app")
                         font.pixelSize: 12
                         elide: Text.ElideRight
                     }
@@ -322,8 +322,8 @@ ToolButton {
                                     ink: tray.ink
                                     tone: tray.accent
                                     glyph: "close"
-                                    tip: "Remove from the tray"
-                                    Accessible.name: "Remove " + row.filename + " from the tray"
+                                    tip: Tr.t("Remove from the tray")
+                                    Accessible.name: Tr.t("Remove %1 from the tray").arg(row.filename)
                                     onClicked: tray.files.remove(row.index)
                                 }
                             }
@@ -337,7 +337,7 @@ ToolButton {
                         visible: !list.count
                         spacing: 4
                         Label {
-                            text: "Nothing in the tray"
+                            text: Tr.t("Nothing in the tray")
                             color: tray.ink
                             font.pixelSize: 14
                             font.weight: Font.DemiBold
@@ -345,7 +345,7 @@ ToolButton {
                         Label {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
-                            text: "Hold files here while you switch windows or workspaces. Drop them on the tray icon to collect them."
+                            text: Tr.t("Hold files here while you switch windows or workspaces. Drop them on the tray icon to collect them.")
                             color: Qt.alpha(tray.ink, 0.66)
                             font.pixelSize: 12
                         }

@@ -1,0 +1,14 @@
+singleton Tr 1.0 Tr.qml
+ActiveMark 1.0 ActiveMark.qml
+DockPanel 1.0 DockPanel.qml
+GlassSurface 1.0 GlassSurface.qml
+IconButton 1.0 IconButton.qml
+LayoutGlyph 1.0 LayoutGlyph.qml
+LineIcon 1.0 LineIcon.qml
+PanelHeader 1.0 PanelHeader.qml
+RefreshButton 1.0 RefreshButton.qml
+SectionLabel 1.0 SectionLabel.qml
+SegmentedTabs 1.0 SegmentedTabs.qml
+TileFace 1.0 TileFace.qml
+WidgetBevel 1.0 WidgetBevel.qml
+WindowMarks 1.0 WindowMarks.qml

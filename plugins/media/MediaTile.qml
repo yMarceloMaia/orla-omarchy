@@ -82,7 +82,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         Text {
             width: parent.width
-            text: tile.player?.trackTitle || tile.player?.identity || "Nothing playing"
+            text: tile.player?.trackTitle || tile.player?.identity || Tr.t("Nothing playing")
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: tile.ink
@@ -162,21 +162,21 @@ Rectangle {
         ControlButton {
             visible: !tile.compact
             glyph: "M3 3h2v10H3z M13 3v10L6 8z"
-            description: "Previous track"
+            description: Tr.t("Previous track")
             enabled: !!tile.player?.canGoPrevious
             onClicked: tile.player.previous()
         }
         ControlButton {
             primary: true
             glyph: tile.player?.isPlaying ? "M4 3h3v10H4z M9 3h3v10H9z" : "M5 2.5l8.5 5.5L5 13.5z"
-            description: tile.player?.isPlaying ? "Pause" : "Play"
+            description: tile.player?.isPlaying ? Tr.t("Pause") : Tr.t("Play")
             enabled: !!tile.player?.canTogglePlaying
             onClicked: tile.player.togglePlaying()
         }
         ControlButton {
             visible: !tile.compact
             glyph: "M11 3h2v10h-2z M3 3l7 5-7 5z"
-            description: "Next track"
+            description: Tr.t("Next track")
             enabled: !!tile.player?.canGoNext
             onClicked: tile.player.next()
         }

@@ -17,7 +17,7 @@ ToolButton {
     readonly property bool compact: host.vertical || host.compact === true || !dockExtraWidth
     readonly property bool keepOpen: panel.visible
     readonly property int count: service?.count ?? 0
-    Accessible.name: "Notes, " + count + (count === 1 ? " note" : " notes")
+    Accessible.name: Tr.t("Notes") + ", " + Tr.n(count, "1 note", "%1 notes")
     implicitWidth: compact ? host.edge : host.edge + dockExtraWidth
     implicitHeight: host.edge
     padding: 5
@@ -35,8 +35,8 @@ ToolButton {
     function listDate(time, groupName = "") {
         const days = daysAgo(time);
         const date = new Date(time);
-        return days === 0 || groupName === "Yesterday" ? Qt.formatTime(date, "HH:mm") : days === 1 ? "Yesterday" : days < 7 ? Qt.formatDate(date, "dddd")
-            : Qt.formatDate(date, "dd/MM/yy");
+        return days === 0 || groupName === "Yesterday" ? Qt.formatTime(date, "HH:mm") : days === 1 ? Tr.t("Yesterday") : days < 7 ? Tr.date(date, "dddd")
+            : Tr.date(date, "dd/MM/yy");
     }
     function section(note) {
         if (note.pinned)
@@ -51,7 +51,7 @@ ToolButton {
         if (days < 30)
             return "Previous 30 days";
         const date = new Date(note.updated);
-        return date.getFullYear() === new Date().getFullYear() ? Qt.formatDate(date, "MMMM") : String(date.getFullYear());
+        return date.getFullYear() === new Date().getFullYear() ? Tr.date(date, "MMMM") : String(date.getFullYear());
     }
 
     // A sticky note: a square with a folded corner and a few lines of writing.
@@ -143,13 +143,13 @@ ToolButton {
             Layout.fillWidth: true
             spacing: 0
             Text {
-                text: "Notes"
+                text: Tr.t("Notes")
                 font.pixelSize: 10
                 color: tile.muted
             }
             Text {
                 Layout.fillWidth: true
-                text: tile.count ? tile.count + (tile.count === 1 ? " note" : " notes") : "Empty"
+                text: tile.count ? Tr.n(tile.count, "1 note", "%1 notes") : Tr.t("Empty")
                 elide: Text.ElideRight
                 font.pixelSize: 12
                 font.weight: Font.DemiBold
@@ -177,8 +177,8 @@ ToolButton {
         preferredWidth: 880
         maxHeight: 700
         fixedHeight: 680
-        title: "Notes"
-        subtitle: !tile.service?.loaded ? "Loading…" : tile.service?.error || (tile.count ? tile.count + (tile.count === 1 ? " note" : " notes") : "No notes yet")
+        title: Tr.t("Notes")
+        subtitle: !tile.service?.loaded ? Tr.t("Loading…") : tile.service?.error || (tile.count ? Tr.n(tile.count, "1 note", "%1 notes") : Tr.t("No notes yet"))
         leading: NoteMark {
             width: 34
             height: 34
@@ -190,7 +190,7 @@ ToolButton {
                 tone: tile.tone
                 primary: true
                 glyph: "restart"
-                label: "Recover"
+                label: Tr.t("Recover")
                 enabled: !!panel.current
                 onClicked: panel.recover()
             },
@@ -200,7 +200,7 @@ ToolButton {
                 tone: tile.tone
                 glyph: panel.current?.pinned ? "pinned" : "pin"
                 primary: !!panel.current?.pinned
-                tip: panel.current?.pinned ? "Unpin note" : "Pin note"
+                tip: panel.current?.pinned ? Tr.t("Unpin note") : Tr.t("Pin note")
                 enabled: !!panel.current
                 onClicked: {
                     panel.flush();
@@ -210,7 +210,7 @@ ToolButton {
             IconButton {
                 ink: tile.host.ink
                 glyph: panel.copied ? "check" : "copy"
-                tip: "Copy note"
+                tip: Tr.t("Copy note")
                 enabled: !!panel.current?.text.trim()
                 onClicked: {
                     panel.flush();
@@ -223,8 +223,8 @@ ToolButton {
                 ink: tile.host.ink
                 danger: true
                 glyph: "trash"
-                tip: panel.view === "trash" ? "Delete forever" : "Delete note"
-                label: panel.confirm === "erase" ? "Delete forever?" : ""
+                tip: panel.view === "trash" ? Tr.t("Delete forever") : Tr.t("Delete note")
+                label: panel.confirm === "erase" ? Tr.t("Delete forever?") : ""
                 enabled: !!panel.current
                 onClicked: {
                     if (panel.view === "trash" && panel.confirm !== "erase")
@@ -238,7 +238,7 @@ ToolButton {
                 tone: tile.tone
                 primary: true
                 glyph: "edit"
-                tip: "New note (Ctrl+N)"
+                tip: Tr.t("New note (Ctrl+N)")
                 enabled: !!tile.service?.loaded
                 onClicked: panel.compose()
             }
@@ -413,11 +413,11 @@ ToolButton {
                     leftPadding: 30
                     rightPadding: 8
                     verticalAlignment: TextInput.AlignVCenter
-                    placeholderText: "Search"
+                    placeholderText: Tr.t("Search")
                     placeholderTextColor: tile.muted
                     color: tile.host.ink
                     selectByMouse: true
-                    Accessible.name: "Search notes"
+                    Accessible.name: Tr.t("Search notes")
                     onTextChanged: panel.query = text
                     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape && !!text
                     Keys.onEscapePressed: text = ""
@@ -442,8 +442,8 @@ ToolButton {
                     spacing: 6
                     Text {
                         Layout.fillWidth: true
-                        text: panel.confirm === "empty" ? "Delete every note here forever?"
-                            : "Notes are deleted forever after " + (tile.service?.keepDays ?? 30) + " days."
+                        text: panel.confirm === "empty" ? Tr.t("Delete every note here forever?")
+                            : Tr.t("Notes are deleted forever after %1 days.").arg(tile.service?.keepDays ?? 30)
                         color: panel.confirm === "empty" ? (tile.light ? "#b03a3a" : "#ff9e9e") : tile.muted
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
@@ -451,7 +451,7 @@ ToolButton {
                     IconButton {
                         visible: panel.confirm === "empty"
                         ink: tile.host.ink
-                        label: "Cancel"
+                        label: Tr.t("Cancel")
                         glyph: "close"
                         onClicked: panel.confirm = ""
                     }
@@ -459,7 +459,7 @@ ToolButton {
                         ink: tile.host.ink
                         danger: true
                         glyph: "trash"
-                        label: panel.confirm === "empty" ? "Delete all" : "Empty"
+                        label: panel.confirm === "empty" ? Tr.t("Delete all") : Tr.portuguese ? "Esvaziar" : Tr.t("Empty") // the verb
                         enabled: (tile.service?.trash.length ?? 0) > 0
                         onClicked: {
                             if (panel.confirm !== "empty") {
@@ -483,17 +483,17 @@ ToolButton {
                         NoteRow {
                             visible: panel.view === "notes" && !panel.selected && !panel.query.trim()
                             Layout.bottomMargin: 6
-                            title: titleField.text.trim() || "New note"
+                            title: titleField.text.trim() || Tr.t("New note")
                             date: tile.listDate(Date.now())
-                            preview: body.text.split("\n").map(line => line.trim()).find(line => line) || "No additional text"
+                            preview: body.text.split("\n").map(line => line.trim()).find(line => line) || Tr.t("No additional text")
                             selected: true
                         }
                         Text {
                             visible: !panel.groups.length && (panel.view === "trash" || !!panel.query.trim() || !!panel.selected)
                             Layout.fillWidth: true
                             Layout.topMargin: 16
-                            text: panel.query.trim() ? "No notes match “" + panel.query.trim() + "”"
-                                : panel.view === "trash" ? "Nothing in Recently Deleted" : "No notes yet"
+                            text: panel.query.trim() ? Tr.t("No notes match “%1”").arg(panel.query.trim())
+                                : panel.view === "trash" ? Tr.t("Nothing in Recently Deleted") : Tr.t("No notes yet")
                             textFormat: Text.PlainText
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.WordWrap
@@ -527,7 +527,7 @@ ToolButton {
                                         }
                                         Text {
                                             Layout.fillWidth: true
-                                            text: group.modelData.name
+                                            text: Tr.t(group.modelData.name)
                                             elide: Text.ElideRight
                                             color: tile.host.ink
                                             font.pixelSize: 13
@@ -547,9 +547,9 @@ ToolButton {
                                     delegate: NoteRow {
                                         required property var modelData
                                         required property int index
-                                        title: tile.service.title(modelData) || "New note"
+                                        title: tile.service.title(modelData) || Tr.t("New note")
                                         date: tile.listDate(panel.view === "trash" ? modelData.deleted : modelData.updated, group.modelData.name)
-                                        preview: tile.service.preview(modelData) || "No additional text"
+                                        preview: tile.service.preview(modelData) || Tr.t("No additional text")
                                         selected: modelData.id === panel.selected
                                         // Hairlines between rows, hidden around the selection, as in Notes.
                                         divider: index < group.modelData.notes.length - 1 && !selected
@@ -564,7 +564,7 @@ ToolButton {
                 // The other folder: Recently Deleted from Notes, and back.
                 FolderRow {
                     glyph: panel.view === "trash" ? "back" : "trash"
-                    name: panel.view === "trash" ? "Notes" : "Recently Deleted"
+                    name: panel.view === "trash" ? Tr.t("Notes") : Tr.t("Recently Deleted")
                     count: panel.view === "trash" ? tile.count : tile.service?.trash.length ?? 0
                     onPicked: Qt.callLater(panel.showView, panel.view === "trash" ? "notes" : "trash")
                 }
@@ -584,7 +584,7 @@ ToolButton {
             Text {
                 anchors.centerIn: parent
                 visible: !sheet.visible
-                text: "No notes in Recently Deleted"
+                text: Tr.t("No notes in Recently Deleted")
                 color: tile.muted
                 font.pixelSize: 14
             }
@@ -627,8 +627,7 @@ ToolButton {
                                 Layout.fillWidth: true
                                 text: {
                                     const days = panel.current ? tile.service.daysLeft(panel.current) : 0;
-                                    return "Recover this note to edit it. It will be deleted forever "
-                                        + (days <= 1 ? "within a day." : "in " + days + " days.");
+                                    return Tr.n(Math.max(1, days), "Recover this note to edit it. It will be deleted forever within a day.", "Recover this note to edit it. It will be deleted forever in %1 days.");
                                 }
                                 color: tile.host.ink
                                 font.pixelSize: 12
@@ -639,7 +638,7 @@ ToolButton {
                                 tone: tile.tone
                                 primary: true
                                 glyph: "restart"
-                                label: "Recover"
+                                label: Tr.t("Recover")
                                 onClicked: panel.recover()
                             }
                         }
@@ -649,8 +648,8 @@ ToolButton {
                         Layout.topMargin: 2
                         Layout.bottomMargin: 10
                         horizontalAlignment: Text.AlignHCenter
-                        text: (panel.view === "trash" ? "Deleted " : "")
-                            + Qt.formatDateTime(new Date((panel.view === "trash" ? panel.current?.deleted : panel.current?.updated) ?? Date.now()), "d MMMM yyyy 'at' HH:mm")
+                        readonly property string when: Tr.date(new Date((panel.view === "trash" ? panel.current?.deleted : panel.current?.updated) ?? Date.now()), Tr.portuguese ? "d MMMM yyyy 'às' HH:mm" : "d MMMM yyyy 'at' HH:mm")
+                        text: panel.view === "trash" ? Tr.t("Deleted %1").arg(when) : when
                         color: tile.muted
                         font.pixelSize: 11
                     }
@@ -662,14 +661,14 @@ ToolButton {
                         topPadding: 0
                         bottomPadding: 4
                         readOnly: panel.view === "trash"
-                        placeholderText: "Title"
+                        placeholderText: Tr.t("Title")
                         placeholderTextColor: Qt.alpha(tile.host.ink, 0.3)
                         color: tile.host.ink
                         selectByMouse: true
                         font.pixelSize: 24
                         font.weight: Font.Bold
                         maximumLength: 300
-                        Accessible.name: "Note title"
+                        Accessible.name: Tr.t("Note title")
                         background: Item {}
                         onTextChanged: panel.edited()
                         onAccepted: {
@@ -692,12 +691,12 @@ ToolButton {
                         bottomPadding: 24
                         wrapMode: TextEdit.Wrap
                         readOnly: panel.view === "trash"
-                        placeholderText: panel.view === "trash" ? "" : "Start writing"
+                        placeholderText: panel.view === "trash" ? "" : Tr.t("Start writing")
                         placeholderTextColor: Qt.alpha(tile.host.ink, 0.3)
                         color: tile.host.ink
                         selectByMouse: true
                         font.pixelSize: 15
-                        Accessible.name: "Note text"
+                        Accessible.name: Tr.t("Note text")
                         background: Item {}
                         onTextChanged: {
                             if (length > (tile.service?.maxLength ?? 10000))

@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../../components"
 
 // Reminders are kept in $XDG_STATE_HOME/orla/reminders.json.
 // Each item: { id, text, day: "yyyy-MM-dd", at: "HH:mm" | "", done, created, doneAt, notified }
@@ -99,7 +100,7 @@ Item {
             items = (Array.isArray(data.items) ? data.items : []).filter(item => item && item.id && item.text && item.day);
             error = "";
         } catch (e) {
-            error = "Could not read the reminders file: " + e.message;
+            error = Tr.t("Could not read the reminders file: %1").arg(e.message);
         }
         loaded = true;
     }
@@ -109,7 +110,7 @@ Item {
             return;
         for (const item of due)
             Quickshell.execDetached(["notify-send", "--app-name=Orla", "--icon=appointment-soon", "--urgency=normal",
-                                     "Reminder · " + item.at, item.text]);
+                                     Tr.t("Reminder") + " · " + item.at, item.text]);
         const ids = new Set(due.map(item => item.id));
         commit(items.map(item => ids.has(item.id) ? Object.assign({}, item, {notified: true}) : item));
     }
@@ -128,12 +129,12 @@ Item {
         onLoadFailed: error => {
             // A missing file is an empty list; anything else is worth saying.
             if (error !== FileViewError.FileNotFound)
-                service.error = "Could not read the reminders file.";
+                service.error = Tr.t("Could not read the reminders file.");
             service.items = [];
             service.loaded = true;
         }
         onFileChanged: reload()
-        onSaveFailed: () => service.error = "Could not save reminders to " + path + "."
+        onSaveFailed: () => service.error = Tr.t("Could not save reminders to %1.").arg(path)
         onSaved: service.error = ""
     }
     Timer {

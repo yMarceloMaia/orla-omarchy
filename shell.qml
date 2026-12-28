@@ -849,7 +849,7 @@ Item {
                             }
                             Text {
                                 visible: hint.previews.length > 1
-                                text: hint.previews.length + " windows"
+                                text: Tr.n(hint.previews.length, "1 window", "%1 windows")
                                 color: hint.muted
                                 font.pixelSize: 11
                             }
@@ -919,7 +919,7 @@ Item {
                                     ToolButton {
                                         id: previewWindowAction
                                         HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
-                                        text: card.modelData.parked ? "Restore" : "Minimize"
+                                        text: card.modelData.parked ? Tr.t("Restore") : Tr.t("Minimize")
                                         Accessible.name: text + " " + (card.modelData.title || label.text)
                                         padding: 4
                                         leftPadding: 7
@@ -1036,7 +1036,7 @@ Item {
                     fileDragGrace.restart();
                     const ids = Array.from(event.urls || [], url => decodeURIComponent(url.toString()).match(/([^/]+)\.desktop$/)?.[1] ?? "");
                     incoming = [...new Set(ids)].filter(id => id && root.appsById.has(id) && !look.cfg.pins.includes(id));
-                    if (incoming.length) panel.dragHint = {text: "Pin to the dock", at: Qt.point(panel.width / 2, panel.height / 2)};
+                    if (incoming.length) panel.dragHint = {text: Tr.t("Pin to the dock"), at: Qt.point(panel.width / 2, panel.height / 2)};
                     event.accept(Qt.CopyAction);
                 }
                 onPositionChanged: fileDragGrace.restart()
@@ -1315,7 +1315,7 @@ Item {
                                 height: width
                                 padding: 0
                                 hoverEnabled: true
-                                Accessible.name: "Applications"
+                                Accessible.name: Tr.t("Applications")
                                 PieceGrab { piece: "apps" }
                                 onHoveredChanged: panel.tip(this, hovered)
                                 onClicked: {
@@ -1395,7 +1395,7 @@ Item {
                                         }
                                     }
                                     hoverEnabled: true
-                                    opacity: panel.dragging === modelData && panel.dragHint?.text === "Unpin" ? 0.45 : 1
+                                    opacity: panel.dragging === modelData && panel.dragHint?.leaves ? 0.45 : 1
                                     z: panel.dragging === modelData ? 2 : hovered ? 1 : 0
                                     padding: 0
                                     contentItem: DockGlyph {
@@ -1488,8 +1488,8 @@ Item {
                                         onCompatibleChanged: if (compatible) panel.tipTarget = null
                                     }
                                     Accessible.name: (app?.name || modelData) + (minimizedCount > 0
-                                        ? (minimizedCount === 1 ? " · 1 minimized window" : " · " + minimizedCount + " minimized windows") : "")
-                                        + (unread > 0 ? (unread === 1 ? " · 1 notification" : " · " + unread + " notifications") : "")
+                                        ? " · " + Tr.n(minimizedCount, "1 minimized window", "%1 minimized windows") : "")
+                                        + (unread > 0 ? " · " + Tr.n(unread, "1 notification", "%1 notifications") : "")
                                     onHoveredChanged: panel.tip(tile, hovered)
                                     TapHandler {
                                         acceptedButtons: Qt.MiddleButton
@@ -1534,10 +1534,10 @@ Item {
                                             panel.dragOffset = Math.max(-tile.index * step, Math.min((last - tile.index) * step, delta));
                                             panel.dropIndex = tile.index + Math.round(panel.dragOffset / step);
                                             const pinned = look.cfg.pins.includes(tile.modelData);
-                                            const text = away ? (pinned ? "Unpin" : "") : panel.pinsHere(tile.modelData, panel.dropIndex) ? "Pin" : "";
+                                            const text = away ? (pinned ? Tr.t("Unpin") : "") : panel.pinsHere(tile.modelData, panel.dropIndex) ? Tr.t("Pin") : "";
                                             const at = tile.mapToItem(panel.contentItem, tile.width / 2, tile.height / 2);
                                             if (panel.vertical) at.y += panel.dragOffset; else at.x += panel.dragOffset;
-                                            panel.dragHint = text ? {text, at} : null;
+                                            panel.dragHint = text ? {text, at, leaves: away} : null;
                                         }
                                         onReleased: mouse => {
                                             if (!moved) {
@@ -1647,7 +1647,7 @@ Item {
                                     width: panel.iconSize
                                     height: width
                                     background: Item {}
-                                    Accessible.name: modelData.name + " · recent"
+                                    Accessible.name: modelData.name + " · " + Tr.t("recent")
                                     contentItem: DockGlyph {
                                         raised: !look.slim && look.cfg.tileFill === "raised"
                                         surface: look.background
@@ -1706,7 +1706,7 @@ Item {
                                     required property var modelData
                                     width: panel.iconSize
                                     height: width
-                                    Accessible.name: modelData.title + " · minimized"
+                                    Accessible.name: modelData.title + " · " + Tr.t("minimized")
                                     contentItem: WindowThumb {
                                         client: parent.modelData
                                         capturing: panel.shown
@@ -1761,7 +1761,7 @@ Item {
                                 padding: 0
                                 hoverEnabled: true
                                 text: "+" + panel.overflowItems.length
-                                Accessible.name: panel.overflowItems.length + " more dock items"
+                                Accessible.name: Tr.t("%1 more dock items").arg(panel.overflowItems.length)
                                 onHoveredChanged: panel.tip(this, hovered)
                                 onClicked: {
                                     panel.tipTarget = null;
@@ -1808,7 +1808,7 @@ Item {
                                 onHoveredChanged: panel.tip(optionsButton, hovered)
                                 width: panel.iconSize
                                 height: width
-                                Accessible.name: "Dock options"
+                                Accessible.name: Tr.t("Dock options")
                                 PieceGrab { piece: "settings" }
                                 onClicked: {
                                     panel.openMenu("", optionsButton);
@@ -2034,7 +2034,7 @@ Item {
                     IslandMark {
                         required property var modelData
                         glyph: "scissors"
-                        tip: "Split here"
+                        tip: Tr.t("Split here")
                         middle: modelData.at
                         onClicked: panel.saveIslands(IslandLayout.split(panel.islands, panel.pieces, panel.islandMetrics, modelData.before))
                     }
@@ -2046,7 +2046,7 @@ Item {
                         required property int index
                         readonly property var last: panel.islandPlan.boxes[index]
                         glyph: "link"
-                        tip: "Join with the island before"
+                        tip: Tr.t("Join with the island before")
                         // Between two that touch, and on the edge of one that stands away.
                         middle: modelData.start - Math.min(modelData.start - last.start - last.size, 20) / 2
                         onClicked: panel.saveIslands(IslandLayout.join(panel.islands, panel.pieces, panel.islandMetrics, modelData.items[0]))
@@ -2055,7 +2055,7 @@ Item {
                 IslandMark {
                     strong: true
                     glyph: "check"
-                    tip: "Done arranging"
+                    tip: Tr.t("Done arranging")
                     middle: panel.pieceStart("settings") + (panel.vertical ? endGroup.height : endGroup.width) - panel.iconSize / 2
                     onClicked: root.arranging = false
                 }
@@ -2116,9 +2116,9 @@ Item {
                         text: {
                             switch (modelData.kind) {
                             case "app": return root.appFor(modelData.key)?.name || modelData.key;
-                            case "recent": return modelData.app.name + " · recent";
-                            case "window": return modelData.window.title + " · minimized";
-                            case "folder": return (modelData.path.split("/").filter(Boolean).pop() || "/") + " · folder";
+                            case "recent": return modelData.app.name + " · " + Tr.t("recent");
+                            case "window": return modelData.window.title + " · " + Tr.t("minimized");
+                            case "folder": return (modelData.path.split("/").filter(Boolean).pop() || "/") + " · " + Tr.t("folder");
                             }
                             return "";
                         }
@@ -2204,7 +2204,7 @@ Item {
                             }
                             Text {
                                 visible: panel.selectedWins.length > 0
-                                text: panel.selectedWins.length === 1 ? "1 window" : panel.selectedWins.length + " windows"
+                                text: Tr.n(panel.selectedWins.length, "1 window", "%1 windows")
                                 color: Qt.alpha(look.ink, 0.68)
                                 font.pixelSize: 11
                             }
@@ -2215,7 +2215,7 @@ Item {
                 DockOption {
                     ink: look.ink; accent: look.focusAccent
                     visible: panel.selected.length > 0 && !!root.appFor(panel.selected)
-                    text: "New window"
+                    text: Tr.t("New window")
                     onTriggered: {
                         const tile = appTiles.children.find(child => child.modelData === panel.selected);
                         if (look.launchMotion && tile?.contentItem?.bounce) tile.contentItem.bounce();
@@ -2224,7 +2224,7 @@ Item {
                 }
                 Menu {
                     id: recentMenu
-                    title: "Recent documents"
+                    title: Tr.t("Recent documents")
                     padding: 7
                     width: Math.min(292, panel.screen.width - 12)
                     background: GlassSurface { radius: 12; ink: look.ink; background: look.background; glass: look.panelGlass; glassOpacity: look.panelGlassFill }
@@ -2282,7 +2282,7 @@ Item {
                                 spacing: 3
                                 Text {
                                     Layout.fillWidth: true
-                                    text: windowRow.text || "Window"
+                                    text: windowRow.text || Tr.t("Window")
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
                                     color: look.ink
@@ -2291,7 +2291,7 @@ Item {
                                 }
                                 Text {
                                     visible: windowRow.modelData.parked || windowRow.focused
-                                    text: windowRow.modelData.parked ? "Minimized" : "Focused"
+                                    text: windowRow.modelData.parked ? Tr.t("Minimized") : Tr.t("Focused")
                                     color: Qt.alpha(look.ink, 0.70)
                                     font.pixelSize: 11
                                 }
@@ -2299,7 +2299,7 @@ Item {
                             Button {
                                 id: windowAction
                                 HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
-                                text: windowRow.modelData.parked ? "Restore" : "Minimize"
+                                text: windowRow.modelData.parked ? Tr.t("Restore") : Tr.t("Minimize")
                                 Accessible.name: text + " " + windowRow.text
                                 padding: 6
                                 contentItem: Text {
@@ -2322,13 +2322,13 @@ Item {
                 DockOption {
                     ink: look.ink; accent: look.focusAccent
                     visible: !!panel.selected
-                    text: look.cfg.pins.includes(panel.selected) ? "Unpin" : "Pin"
+                    text: look.cfg.pins.includes(panel.selected) ? Tr.t("Unpin") : Tr.t("Pin")
                     onTriggered: panel.togglePin(panel.selected)
                 }
                 DockOption {
                     ink: look.ink; accent: look.focusAccent
                     visible: panel.orderedKeys().indexOf(panel.selected) > 0
-                    text: "Move one position earlier"
+                    text: Tr.t("Move one position earlier")
                     onTriggered: panel.reorder(panel.selected, panel.orderedKeys().indexOf(panel.selected) - 1)
                 }
                 Repeater {
@@ -2343,14 +2343,14 @@ Item {
                 DockOption {
                     ink: look.ink; accent: look.focusAccent
                     visible: !panel.selected
-                    text: "Open trash"
+                    text: Tr.t("Open trash")
                     onTriggered: Quickshell.execDetached(["gio", "open", "trash:///"])
                 }
                 DockOption {
                     ink: look.ink; accent: look.focusAccent
                     destructive: true
                     visible: !panel.selected
-                    text: "Empty trash…"
+                    text: Tr.t("Empty trash…")
                     onTriggered: root.cmd("empty")
                 }
                 MenuRule {}
@@ -2358,18 +2358,18 @@ Item {
                     ink: look.ink; accent: look.focusAccent
                     visible: panel.selectedWins.length > 0
                     destructive: true
-                    text: "Force quit app…"
+                    text: Tr.t("Force quit app…")
                     onTriggered: root.cmd("force", panel.selectedWins[0].address)
                 }
                 DockOption {
                     ink: look.ink; accent: look.focusAccent
                     visible: !panel.selected && look.segments
-                    text: root.arranging ? "Done arranging" : "Arrange islands"
+                    text: root.arranging ? Tr.t("Done arranging") : Tr.t("Arrange islands")
                     onTriggered: root.arranging = !root.arranging
                 }
                 DockOption {
                     ink: look.ink; accent: look.focusAccent
-                    text: "Dock settings…"
+                    text: Tr.t("Dock settings…")
                     onTriggered: root.cmd("settings")
                 }
             }

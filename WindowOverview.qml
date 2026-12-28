@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
+import "components"
 
 PanelWindow {
     id: overview
@@ -198,12 +199,12 @@ PanelWindow {
                 ColumnLayout {
                     spacing: 3
                     Caption {
-                        text: "Workspace " + overview.workspaceName
+                        text: Tr.t("Workspace %1").arg(overview.workspaceName)
                         font.pixelSize: 24
                         font.weight: Font.DemiBold
                     }
                     Caption {
-                        text: overview.windows.length === 1 ? "1 window" : overview.windows.length + " windows"
+                        text: Tr.n(overview.windows.length, "1 window", "%1 windows")
                         color: overview.muted
                         font.pixelSize: 12
                     }
@@ -216,7 +217,7 @@ PanelWindow {
                     HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                     implicitWidth: 32
                     implicitHeight: 32
-                    Accessible.name: "Close window overview"
+                    Accessible.name: Tr.t("Close window overview")
                     onClicked: overview.dismissed()
                     contentItem: Caption {
                         text: "×"
@@ -261,12 +262,12 @@ PanelWindow {
                     readonly property var app: DesktopEntries.heuristicLookup(modelData.initialClass || modelData.class)
                     readonly property bool current: GridView.isCurrentItem
                     readonly property bool focusedWindow: !modelData.parked && modelData.address === overview.activeAddress
-                    readonly property string title: modelData.title || app?.name || modelData.class || "Window"
+                    readonly property string title: modelData.title || app?.name || modelData.class || Tr.t("Window")
                     width: grid.cellWidth - 8
                     height: grid.cellHeight - 8
                     padding: 8
                     hoverEnabled: true
-                    Accessible.name: title + (modelData.parked ? " · Minimized" : "")
+                    Accessible.name: title + (modelData.parked ? " · " + Tr.t("Minimized") : "")
                     onClicked: overview.choose(index)
                     background: Rectangle {
                         radius: 12
@@ -288,7 +289,7 @@ PanelWindow {
                             }
                             Caption {
                                 Layout.fillWidth: true
-                                text: card.app?.name || card.modelData.class || "Window"
+                                text: card.app?.name || card.modelData.class || Tr.t("Window")
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold
                             }
@@ -301,7 +302,7 @@ PanelWindow {
                                 Caption {
                                     id: stateLabel
                                     anchors.centerIn: parent
-                                    text: card.modelData.parked ? "Minimized" : "Focused"
+                                    text: card.modelData.parked ? Tr.t("Minimized") : Tr.t("Focused")
                                     color: card.focusedWindow ? overview.ink : overview.muted
                                     font.pixelSize: 10
                                     font.weight: Font.Medium
@@ -327,7 +328,7 @@ PanelWindow {
                 Caption {
                     anchors.centerIn: parent
                     visible: grid.count === 0
-                    text: "No windows in this workspace"
+                    text: Tr.t("No windows in this workspace")
                     color: overview.muted
                 }
             }
@@ -345,7 +346,7 @@ PanelWindow {
                 }
                 Caption {
                     visible: grid.count > 0
-                    text: "Windows"
+                    text: Tr.t("Windows")
                     color: overview.muted
                     font.pixelSize: 11
                 }
@@ -355,7 +356,7 @@ PanelWindow {
                 }
                 Caption {
                     visible: overview.workspaces.length > 1
-                    text: "Workspaces"
+                    text: Tr.t("Workspaces")
                     color: overview.muted
                     font.pixelSize: 11
                 }
@@ -368,7 +369,7 @@ PanelWindow {
                 }
                 Caption {
                     visible: grid.count > 0
-                    text: overview.selectedWindow?.parked ? "Restore" : "Focus"
+                    text: overview.selectedWindow?.parked ? Tr.t("Restore") : Tr.t("Focus")
                     color: overview.ink
                     font.pixelSize: 11
                     Layout.rightMargin: 8
@@ -377,7 +378,7 @@ PanelWindow {
                     text: "Esc"
                 }
                 Caption {
-                    text: "Close"
+                    text: Tr.t("Close")
                     color: overview.muted
                     font.pixelSize: 11
                 }

@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls.Basic
 import Qt.labs.folderlistmodel
 import Quickshell
+import "components"
 
 Popup {
     id: stack
@@ -93,13 +94,13 @@ Popup {
                 }
                 StackLabel {
                     Layout.fillWidth: true
-                    text: files.count === 1 ? "1 item" : files.count + " items"
+                    text: Tr.n(files.count, "1 item", "%1 items")
                     color: stack.muted
                     font.pixelSize: 11
                 }
             }
             StackButton {
-                text: "Open folder ↗"
+                text: Tr.t("Open folder ↗")
                 onClicked: stack.openEntry(stack.path)
             }
         }
@@ -114,8 +115,8 @@ Popup {
                 anchors.margins: 3
                 spacing: 4
                 StackButton {
-                    text: stack.newest ? "Date modified" : "Name"
-                    Accessible.name: "Sort by " + (stack.newest ? "nome" : "date modified")
+                    text: stack.newest ? Tr.t("Date modified") : Tr.t("Name")
+                    Accessible.name: stack.newest ? Tr.t("Sort by name") : Tr.t("Sort by date modified")
                     onClicked: {
                         stack.newest = !stack.newest;
                         stack.reversed = stack.newest;
@@ -126,14 +127,14 @@ Popup {
                 }
                 StackButton {
                     text: stack.reversed ? "↓" : "↑"
-                    Accessible.name: stack.reversed ? "Switch to ascending order" : "Switch to descending order"
+                    Accessible.name: stack.reversed ? Tr.t("Switch to ascending order") : Tr.t("Switch to descending order")
                     onClicked: stack.reversed = !stack.reversed
                 }
                 StackButton {
-                    text: "Hidden files"
+                    text: Tr.t("Hidden files")
                     checkable: true
                     checked: stack.showHidden
-                    Accessible.name: "Show hidden files"
+                    Accessible.name: Tr.t("Show hidden files")
                     onClicked: stack.showHidden = checked
                 }
             }
@@ -185,7 +186,7 @@ Popup {
                         }
                         StackLabel {
                             Layout.fillWidth: true
-                            text: (entry.fileIsDir ? "Folder" : entry.fileSuffix ? entry.fileSuffix.toUpperCase() : "File") + " · " + Qt.formatDateTime(entry.fileModified, "dd/MM/yyyy · HH:mm")
+                            text: (entry.fileIsDir ? Tr.t("Folder") : entry.fileSuffix ? entry.fileSuffix.toUpperCase() : Tr.t("File")) + " · " + Qt.formatDateTime(entry.fileModified, "dd/MM/yyyy · HH:mm")
                             color: stack.muted
                             font.pixelSize: 11
                         }
@@ -195,7 +196,7 @@ Popup {
             StackLabel {
                 anchors.centerIn: parent
                 visible: files.status === FolderListModel.Ready && !files.count
-                text: "Empty folder"
+                text: Tr.t("Empty folder")
                 color: stack.muted
             }
         }
