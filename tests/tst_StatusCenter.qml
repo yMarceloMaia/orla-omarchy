@@ -81,4 +81,10 @@ TestCase {
         compare(toggle.settings.alwaysShow, false);
         verify(!Status.entries(layout, widgets, []).some(entry => entry.id === "omarchy.workspaces"));
     }
+
+    function test_chosen_keep_the_order_they_were_chosen_in() {
+        const entries = [{id: "a", settings: {}}, {id: "b", settings: {x: 1}}, {id: "c", settings: {}}];
+        compare(Status.chosen(entries, ["c", "gone", "a"]).map(entry => entry.id), ["c", "a"]);
+        verify(Status.chosen(entries, ["b"])[0].key !== Status.chosen([{id: "b", settings: {x: 2}}], ["b"])[0].key);
+    }
 }

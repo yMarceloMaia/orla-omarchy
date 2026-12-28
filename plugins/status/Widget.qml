@@ -35,10 +35,22 @@ ToolButton {
     readonly property bool inline: host.slim === true && !!omarchyShell && host.preference("slimInline", true) === true
     readonly property bool ownsSlim: inline
     readonly property var inlineEntries: inline && host.coveredBarWidgets ? Status.inline(omarchyShell?.barConfig?.layout || {}, registry?.widgets, host.coveredBarWidgets, hiddenIds) : []
+    // In the other layouts, the ones chosen for it stand beside the button, as far as there is room to spare. They never
+    // make the rest of the dock smaller: the last chosen are the first to stay in the panel.
+    readonly property var onDock: host.preference("onDock", [])
+    readonly property var dockEntries: host.slim === true || !omarchyShell ? [] : Status.chosen(entries, onDock)
+    readonly property bool hostsBar: dockEntries.length > 0
+    readonly property real stripZoom: Math.max(1, Math.min(1.25, host.edge / 36))
+    readonly property real stripLength: {
+        let sum = 0;
+        for (let index = 0; index < slots.count; index++) sum += hostsBar && slots.itemAt(index)?.fits ? slots.itemAt(index).length : 0;
+        return sum > 0 ? sum + 6 : 0;
+    }
     // Each of Omarchy's widgets is a piece of the dock on its own, to be dragged on its own. The toggles are one piece,
     // as they are one widget on the bar. What is left here is the button that opens the panel.
     readonly property var slimPieces: {
         const out = [];
+        if (!inline) return out;
         for (let index = 0; index < slots.count; index++) {
             const slot = slots.itemAt(index);
             if (!slot) continue;
@@ -48,8 +60,8 @@ ToolButton {
         }
         return out;
     }
-    implicitWidth: host.edge
-    implicitHeight: host.edge
+    implicitWidth: host.edge + (host.vertical ? 0 : stripLength)
+    implicitHeight: host.edge + (host.vertical ? stripLength : 0)
     padding: inline ? 0 : 5
     focusPolicy: inline ? Qt.NoFocus : Qt.StrongFocus
     Accessible.name: "Status center"
@@ -62,12 +74,16 @@ ToolButton {
         countedInline = on;
         host.service.inlines += on ? 1 : -1;
     }
-    onInlineChanged: {
-        closePopout();
-        countInline(inline);
-    }
-    Component.onCompleted: countInline(inline)
+    onInlineChanged: closePopout()
+    readonly property bool inSight: inline || hostsBar
+    onInSightChanged: countInline(inSight)
+    Component.onCompleted: countInline(inSight)
     Component.onDestruction: countInline(false)
+    function onStrip(id) {
+        for (let index = 0; index < slots.count; index++)
+            if (slots.itemAt(index)?.entry.id === id) return slots.itemAt(index).fits && slots.itemAt(index).showing;
+        return false;
+    }
     // Every copy of a bar widget here, as the bar answers for its own.
     function widgetsOf(id) {
         const out = panel.widgetsOf(id);
@@ -154,22 +170,35 @@ ToolButton {
     // Beside the button rather than in it: a button keeps the pointer from what lies outside its own bounds, and these
     // go all over the dock.
     Item {
-        parent: tile.host.pieceLayer ?? tile
+        parent: tile.inline ? tile.host.pieceLayer ?? tile : tile
         anchors.fill: parent
-        visible: tile.inline
+        z: 1
+        visible: tile.inSight
         Repeater {
             id: slots
             // Keeps the widgets that stay when others come and go: each has watchers of its own to start.
             model: ScriptModel {
                 objectProp: "key"
-                values: tile.inlineEntries
+                values: tile.inline ? tile.inlineEntries : tile.dockEntries
             }
             BarSlot {
                 id: slot
                 required property var modelData
                 required property int index
                 readonly property string piece: modelData.toggle ? "bar:" + modelData.widget : "bar:" + modelData.id
-                readonly property real length: showing ? (vertical ? height : width) : 0
+                readonly property real zoom: tile.inline ? 1 : tile.stripZoom
+                readonly property real length: showing ? (vertical ? height : width) * zoom : 0
+                // Whether it still has a place in the room there is, after those chosen before it.
+                readonly property real before: {
+                    let sum = 0;
+                    for (let at = 0; at < index; at++) sum += slots.itemAt(at)?.length ?? 0;
+                    return sum;
+                }
+                readonly property bool fits: tile.inline || before + length + 6 <= tile.host.room
+                scale: zoom
+                transformOrigin: Item.TopLeft
+                opacity: fits ? 1 : 0
+                enabled: fits
                 // Past the toggles of the same piece that show before it.
                 readonly property real inset: {
                     let start = 0;
@@ -178,18 +207,20 @@ ToolButton {
                 }
                 property var spot: null
                 Component.onCompleted: {
+                    // In a strip they move with the button they stand beside.
+                    if (!tile.inline) return;
                     spot = tile.host.pieceSpot.createObject(slot, {piece, item: slot});
                     tile.host.pieceGrab.createObject(slot, {piece});
                 }
-                readonly property real along: (spot?.at ?? 0) - tile.host.pieceLayerStart + inset
-                x: vertical ? (parent.width - width) / 2 : along
-                y: vertical ? along : (parent.height - height) / 2
+                readonly property real along: tile.inline ? (spot?.at ?? 0) - tile.host.pieceLayerStart + inset : tile.host.edge + before
+                x: vertical ? (parent.width - width * zoom) / 2 : along
+                y: vertical ? along : (parent.height - height * zoom) / 2
                 center: tile
                 entry: modelData
                 position: tile.host.vertical ? (tile.host.leftEdge ? "left" : "right") : tile.host.topEdge ? "top" : "bottom"
                 thickness: tile.host.extent
                 vertical: tile.host.vertical
-                foreground: Commons.Color.bar.text
+                foreground: tile.inline ? Commons.Color.bar.text : tile.host.flatTiles ? tile.host.dockInk : tile.host.ink
                 pollInterval: 15000
                 onHinted: (target, text) => tooltip.show(target, text)
             }
@@ -226,7 +257,9 @@ ToolButton {
         }
         LineIcon {
             visible: !tile.inline
-            anchors.centerIn: parent
+            // In the middle of the first square, with the strip after it.
+            x: (tile.host.edge - width) / 2 - tile.padding
+            y: (tile.host.edge - height) / 2 - tile.padding
             width: Math.round(tile.host.edge * 0.42)
             height: width
             name: "sliders"
@@ -296,6 +329,7 @@ ToolButton {
         property int gap: 8
         readonly property bool pinned: tile.pinned.includes(entry.id)
         readonly property bool hiddenByUser: tile.hiddenIds.includes(entry.id)
+        readonly property bool chosen: tile.onDock.includes(entry.id)
         readonly property alias widget: holder.widget
         readonly property alias api: holder.api
         readonly property alias showing: holder.showing
@@ -403,7 +437,7 @@ ToolButton {
             Text {
                 id: detail
                 width: parent.width
-                text: tile.arranging && chip.hiddenByUser ? "Hidden" : tile.arranging && !chip.showing ? "Nothing to show right now" : chip.hint || chip.live || chip.entry.description
+                text: tile.arranging && chip.chosen && !tile.inline ? (tile.onStrip(chip.entry.id) ? "On the dock" : "On the dock when there is room") : tile.arranging && chip.hiddenByUser ? "Hidden" : tile.arranging && !chip.showing ? "Nothing to show right now" : chip.hint || chip.live || chip.entry.description
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: chip.alert ? Commons.Color.bar.active : Qt.alpha(tile.host.ink, chip.hint || chip.live ? 0.74 : 0.52)
@@ -426,6 +460,19 @@ ToolButton {
                 tip: chip.pinned ? "Unpin" : "Pin to the top"
                 focusPolicy: Qt.NoFocus
                 onClicked: tile.host.savePreference("pinned", Status.toggled(tile.pinned, chip.entry.id))
+            }
+            IconButton {
+                // The Slim dock already shows them all.
+                visible: tile.arranging && !tile.inline
+                implicitWidth: 24
+                implicitHeight: 24
+                ink: tile.host.ink
+                tone: tile.host.accent
+                primary: chip.chosen
+                glyph: "dock"
+                tip: chip.chosen ? "Take off the dock" : "Show on the dock"
+                focusPolicy: Qt.NoFocus
+                onClicked: tile.host.savePreference("onDock", Status.toggled(tile.onDock, chip.entry.id))
             }
             IconButton {
                 visible: tile.arranging
@@ -452,7 +499,7 @@ ToolButton {
         maxHeight: 680
         title: "Status center"
         subtitle: !tile.omarchyShell ? "Needs Orla running as an Omarchy shell plugin"
-            : tile.arranging ? "Pin what you use most and hide the rest"
+            : tile.arranging ? tile.inline ? "Pin what you use most and hide the rest" : "Pin, hide, or put widgets on the dock"
             : tile.showingCount + (tile.showingCount === 1 ? " widget" : " widgets") + " from Omarchy's bar"
         leading: Rectangle {
             width: 36
@@ -474,7 +521,7 @@ ToolButton {
             primary: tile.arranging
             glyph: tile.arranging ? "check" : "edit"
             label: tile.arranging ? "Done" : ""
-            tip: "Pin and hide widgets"
+            tip: "Choose widgets"
             onClicked: {
                 tile.closePopout();
                 tile.arranging = !tile.arranging;

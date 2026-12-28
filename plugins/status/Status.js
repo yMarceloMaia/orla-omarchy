@@ -54,6 +54,12 @@ function inline(layout, widgets, covered, hidden) {
         return Object.assign({}, entry, {settings, key: key + "#" + seen[key]});
     });
 }
+// The widgets chosen for the dock in the other layouts, in the order they were chosen. Chosen, a toggle is there to be
+// pressed, so it shows whether it is on or not.
+function chosen(entries, ids) {
+    return ids.map(id => entries.find(entry => entry.id === id)).filter(Boolean)
+        .map(entry => Object.assign({}, entry, {key: "dock:" + entry.id + JSON.stringify(entry.settings)}));
+}
 // Pinned widgets first, in the order they were pinned; then the sections; then whatever fits none of them.
 function sections(entries, pinned) {
     const rest = entries.filter(entry => !pinned.includes(entry.id));

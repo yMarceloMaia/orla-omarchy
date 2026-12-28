@@ -234,6 +234,8 @@ widget's own secondary action, as on the bar. The scroll wheel acts on the icon.
 - Arrow keys move between cards, **Enter** presses and **Shift+Enter** right-clicks.
 - The star on a card pins it to the top. Use the pencil to pin and hide widgets.
   Hidden widgets do not run in this panel.
+- The dock button beside a widget's name, behind the pencil, puts it on the dock next to Status Center.
+  Chosen widgets only take room the dock has to spare, and the last chosen give way first.
 - Widgets with nothing to show, such as an unplugged device, stay out until they do.
 
 ### GitHub Activity

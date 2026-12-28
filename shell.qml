@@ -595,11 +595,17 @@ Item {
             property var widgetBudget: ({count: 0, extra: 0, slim: 0})
             // Widgets of Omarchy's bar that an enabled widget stands in for.
             property var coveredBarWidgets: null
+            // Omarchy's widgets place their panels as if the dock's window were their bar's, along the whole edge. So it is
+            // while there are any, with the dock itself as long as ever in the middle.
+            property bool hostsBar: false
+            readonly property bool floats: !root.fillEdge && !spread
+            readonly property int floatLength: Math.min(vertical ? screen.height : screen.width, (vertical ? tiles.implicitHeight : tiles.implicitWidth) + lengthPadding)
             function refreshWidgetBudget() {
                 let count = 0;
                 let extra = 0;
                 let slim = 0;
                 const covers = [];
+                let hosts = false;
                 for (let i = 0; i < dockWidgets.count; ++i) {
                     const widget = dockWidgets.itemAt(i);
                     if (widget?.dockWidgetReady) {
@@ -607,10 +613,12 @@ Item {
                         extra += widget.dockExtraWidth;
                         slim += widget.slimExtra;
                         covers.push(...(widget.item.covers ?? []));
+                        hosts = hosts || widget.item.hostsBar === true;
                     }
                 }
                 if (widgetBudget.count !== count || widgetBudget.extra !== extra || widgetBudget.slim !== slim)
                     widgetBudget = {count, extra, slim};
+                hostsBar = hosts;
                 if (JSON.stringify(coveredBarWidgets) !== JSON.stringify(covers))
                     coveredBarWidgets = covers;
             }
@@ -924,7 +932,7 @@ Item {
                 }
             }
             // With islands anywhere along the edge, the window spans it; the mask below lets the pointer through between them.
-            readonly property bool wholeEdge: root.fillEdge || spread
+            readonly property bool wholeEdge: root.fillEdge || spread || hostsBar
             anchors.bottom: vertical ? wholeEdge : !top
             anchors.top: vertical ? wholeEdge : top
             anchors.left: vertical ? root.cfg.position === "left" : wholeEdge
@@ -967,8 +975,9 @@ Item {
             mask: root.segments && expanded ? islandMask : dockMask
             Region {
                 id: dockMask
-                width: root.notch && !panel.vertical ? Math.min(panel.width, tiles.implicitWidth + panel.lengthPadding) : panel.width
-                height: root.notch && panel.vertical ? Math.min(panel.height, tiles.implicitHeight + panel.lengthPadding) : panel.height
+                readonly property bool fitted: root.notch || panel.hostsBar && panel.floats
+                width: fitted && !panel.vertical ? Math.min(panel.width, panel.floatLength) : panel.width
+                height: fitted && panel.vertical ? Math.min(panel.height, panel.floatLength) : panel.height
                 x: Math.round((panel.width - width) / 2)
                 y: Math.round((panel.height - height) / 2)
             }
@@ -997,9 +1006,10 @@ Item {
                 id: shelf
                 anchors.fill: parent
                 anchors.margins: root.omarchyLayout || root.notch ? 0 : 3
-                anchors.leftMargin: root.fillEdge && !panel.vertical ? 0 : anchors.margins
+                readonly property real around: panel.hostsBar && panel.floats ? Math.round(((panel.vertical ? panel.height : panel.width) - panel.floatLength) / 2) : 0
+                anchors.leftMargin: root.fillEdge && !panel.vertical ? 0 : anchors.margins + (panel.vertical ? 0 : around)
                 anchors.rightMargin: anchors.leftMargin
-                anchors.topMargin: root.fillEdge && panel.vertical ? 0 : anchors.margins
+                anchors.topMargin: root.fillEdge && panel.vertical ? 0 : anchors.margins + (panel.vertical ? around : 0)
                 anchors.bottomMargin: anchors.topMargin
                 readonly property color barStart: root.glassFinish ? Qt.alpha(root.glassTop, root.glassFill) : Qt.alpha(Qt.tint(root.background, Qt.alpha(root.ink, 0.09)), root.cfg.glass ? 0.84 : 1)
                 readonly property color barEnd: root.glassFinish ? Qt.alpha(root.glassBottom, root.glassFill) : Qt.alpha(root.background, root.cfg.glass ? 0.78 : 1)
@@ -1734,6 +1744,11 @@ Item {
                                 readonly property real dockExtraWidth: item?.dockExtraWidth ?? 0
                                 readonly property bool compact: root.slim || panel.fit.compact
                                 readonly property bool slim: root.slim
+                                readonly property color dockInk: root.dockInk
+                                // What the dock has to spare, for what a widget only shows when it fits.
+                                readonly property real room: panel.fit.room
+                                readonly property bool hostsBar: item?.hostsBar === true
+                                onHostsBarChanged: Qt.callLater(panel.refreshWidgetBudget)
                                 // In Slim a widget is an icon, unless it draws itself there, as long as it needs.
                                 readonly property bool ownsSlim: root.slim && item?.ownsSlim === true
                                 readonly property real slimExtra: !ownsSlim ? 0 : (item.slimPieces ?? []).reduce((sum, piece) => sum + piece.size, 0)
