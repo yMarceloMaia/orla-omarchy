@@ -38,8 +38,9 @@ session. The privileged installer and password unlock have been removed.
   the system bar size and shows widget activity, counts and alerts.
 - **Quick Notes, ClickUp and Status Center** bring notes, assigned tasks
   and desktop controls into the dock.
-- **Window and PR indicators** mark minimized windows and pull requests
-  with comments to check. The overview also supports keyboard navigation.
+- **Window and PR indicators** tell open windows (a filled mark) from minimized
+  ones (a hollow mark and a dimmed icon), and point out pull requests with
+  comments to check. The overview also supports keyboard navigation.
 - **System Monitor** can use a native Rust sampler. Existing installations
   continue to work with Python.
 
@@ -158,7 +159,7 @@ highlight. Counts and alerts can remain until the underlying state changes.
 | Action | Result |
 | --- | --- |
 | Click an app | Launch or focus it. Click its only focused window again to minimize it. With several windows, restore a minimized one first, then cycle through visible windows. |
-| Hover over an app with multiple windows | Preview the windows. Click a preview to focus or restore it. |
+| Hover over an app with several windows or a minimized one | Preview the windows. Click a preview to focus or restore it. |
 | Right-click an app | Pin or unpin it, manage individual windows or open recent documents in supported apps. |
 | Middle-click an app | Request a new window. Single-instance apps may reuse a window. |
 | Drag an icon or widget | Reorder it within its section. Use the top grip to move File Tray. |

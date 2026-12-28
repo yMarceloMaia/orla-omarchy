@@ -193,6 +193,8 @@ Rectangle {
                     id: icon
                     required property int index
                     required property string modelData
+                    // One app with a window open and one with its window minimized.
+                    readonly property bool resting: preview.indicators && index === 2
                     width: preview.iconEdge
                     height: width
                     rotation: preview.vertical ? -90 : 0
@@ -207,30 +209,29 @@ Rectangle {
                     Image {
                         anchors.fill: parent
                         anchors.margins: preview.raised ? Math.round(icon.width * 0.08) : 0
+                        opacity: icon.resting ? 0.5 : 1
+                        scale: icon.resting ? 0.86 : 1
                         source: Quickshell.iconPath(icon.modelData, true)
                         sourceSize: Qt.size(64, 64)
                         fillMode: Image.PreserveAspectFit
                     }
-                    Rectangle {
+                    WindowMarks {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.top: parent.bottom
-                        anchors.topMargin: 3
-                        visible: !preview.omarchyLayout && preview.indicators && icon.index === 1
-                        width: 8
-                        height: 2
-                        radius: 1
-                        color: preview.neon || !preview.lightMode ? "#f1f4fb" : "#313b4c"
+                        anchors.topMargin: 2
+                        visible: !preview.omarchyLayout && preview.indicators
+                        open: icon.index === 1
+                        minimized: icon.resting
+                        length: 8
+                        ink: preview.neon || !preview.lightMode ? "#f1f4fb" : "#313b4c"
                     }
                     OmarchyIndicator {
                         position: preview.position
                         focused: icon.index === 1
                         slim: preview.slim
                         indicatorStyle: preview.slimIndicatorStyle
-                        visible: preview.omarchyLayout && (focused || (preview.indicators && icon.index === 0))
-                    }
-                    MinimizedCorners {
-                        anchors.fill: parent
-                        active: preview.indicators && icon.index === 2
+                        visible: preview.omarchyLayout && (focused || (preview.indicators && (icon.index === 0 || icon.resting)))
+                        resting: icon.resting
                     }
                 }
             }

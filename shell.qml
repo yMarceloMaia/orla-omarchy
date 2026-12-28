@@ -350,7 +350,9 @@ Item {
                 menu.close();
                 overflowMenu.close();
             }
-            property bool shown: !fullscreen && (dragging !== "" || !!widgetDrag || !!slimDrag || !root.cfg.auto || hover.hovered || (tipTarget?.windows?.length > 1 && !tipDelay.running) || fileDragGrace.running || fileHoverCount > 0 || menu.opened || overflowMenu.opened || widgetTiles.children.some(child => child.keepOpen === true) || stack.opened || resizeSize > 0 || linger.running)
+            property bool shown: !fullscreen && (dragging !== "" || !!widgetDrag || !!slimDrag || !root.cfg.auto || hover.hovered || (previewWindows.length > 0 && !tipDelay.running) || fileDragGrace.running || fileHoverCount > 0 || menu.opened || overflowMenu.opened || widgetTiles.children.some(child => child.keepOpen === true) || stack.opened || resizeSize > 0 || linger.running)
+            // Windows worth a preview under the pointer: several to choose from, or one that is out of sight.
+            readonly property var previewWindows: tipTarget?.windows?.length > 1 || tipTarget?.windows?.[0]?.parked ? tipTarget.windows : []
             property int fileHoverCount: 0
             property int resizeSize: 0
             readonly property int barExtent: Math.max(22, vertical ? Commons.Style.bar.sizeVertical : Commons.Style.bar.sizeHorizontal)
@@ -669,12 +671,12 @@ Item {
             }
             PanelWindow {
                 id: hint
-                visible: !panel.dragging && !panel.widgetDrag && !panel.slimMoving && !!panel.tipTarget && (panel.tipTarget.hovered || panel.tipTarget.windows?.length > 1) && !tipDelay.running && !menu.opened && !overflowMenu.opened && panel.shown
+                visible: !panel.dragging && !panel.widgetDrag && !panel.slimMoving && !!panel.tipTarget && (panel.tipTarget.hovered || panel.previewWindows.length > 0) && !tipDelay.running && !menu.opened && !overflowMenu.opened && panel.shown
                 color: "transparent"
                 mask: Region {
                     item: hint.previews.length ? hintBody : null
                 }
-                readonly property var previews: visible && panel.tipTarget?.windows?.length > 1 ? panel.tipTarget.windows : []
+                readonly property var previews: visible ? panel.previewWindows : []
                 readonly property int availableWidth: Math.max(150, panel.screen.width - (panel.vertical ? panel.extent : 0) - 16)
                 readonly property int columns: Math.max(1, Math.min(4, previews.length, Math.floor((availableWidth - 18) / 208)))
                 readonly property int cardWidth: Math.min(286, Math.floor((availableWidth - 18 - (columns - 1) * 8) / columns))
@@ -753,6 +755,7 @@ Item {
                                 font.weight: Font.DemiBold
                             }
                             Text {
+                                visible: hint.previews.length > 1
                                 text: hint.previews.length + " windows"
                                 color: hint.muted
                                 font.pixelSize: 11
@@ -826,14 +829,19 @@ Item {
                                         text: card.modelData.parked ? "Restore" : "Minimize"
                                         Accessible.name: text + " " + (card.modelData.title || label.text)
                                         padding: 4
+                                        leftPadding: 7
+                                        rightPadding: 7
                                         contentItem: Text {
                                             text: previewWindowAction.text
                                             color: root.ink
-                                            font.pixelSize: 10
+                                            font.pixelSize: card.modelData.parked ? 11 : 10
+                                            font.weight: card.modelData.parked ? Font.DemiBold : Font.Normal
                                         }
                                         background: Rectangle {
-                                            radius: 5
-                                            color: Qt.alpha(root.ink, previewWindowAction.hovered ? 0.16 : 0.07)
+                                            radius: 6
+                                            // What a minimized window is waiting for.
+                                            color: card.modelData.parked ? Qt.alpha(root.focusAccent, previewWindowAction.hovered ? 0.5 : 0.3)
+                                                : Qt.alpha(root.ink, previewWindowAction.hovered ? 0.16 : 0.07)
                                         }
                                         onClicked: {
                                             panel.requestWindow(card.modelData.parked ? "focus" : "minimize", card.modelData.address);
@@ -848,6 +856,7 @@ Item {
                                     height: hint.thumbnailHeight
                                     radius: 6
                                     client: card.modelData
+                                    opacity: card.modelData.parked && !cardHover.hovered ? 0.62 : 1
                                     HoverHandler { enabled: parent.enabled; cursorShape: Qt.PointingHandCursor }
                                     TapHandler {
                                         onTapped: {
@@ -1138,6 +1147,7 @@ Item {
                                     property var app: root.appFor(tile.modelData)
                                     property var windows: panel.windowsByApp.get(modelData) || []
                                     readonly property int minimizedCount: windows.filter(w => w.parked).length
+                                    readonly property bool resting: root.cfg.indicators !== false && minimizedCount > 0 && minimizedCount === windows.length
                                     width: panel.iconSize
                                     height: width
                                     readonly property bool hasFocusedWindow: windows.some(w => !w.parked && w.address === root.state.active)
@@ -1168,6 +1178,7 @@ Item {
                                             y: panel.vertical ? tile.shift : 0
                                         }
                                         button: tile
+                                        resting: tile.resting
                                         source: Quickshell.iconPath(tile.app?.icon || tile.modelData, true)
                                         edge: root.cfg.position
                                         zoomEnabled: !root.slim && root.cfg.zoom
@@ -1204,17 +1215,6 @@ Item {
                                         onContainsDragChanged: { panel.fileHoverCount += containsDrag ? 1 : -1; fileDragGrace.restart() }
                                         onLaunchRequested: if (root.launchMotion) tile.contentItem.bounce()
                                         onCompatibleChanged: if (compatible) panel.tipTarget = null
-                                    }
-                                    property var preview: hovered && windows.length === 1 && windows[0].parked ? Hyprland.toplevels.values.find(t => String(t.address).replace(/^0x/, "") === windows[0].address.slice(2))?.wayland : null
-                                    Loader {
-                                        anchors.fill: parent
-                                        anchors.margins: 5
-                                        active: !!tile.preview
-                                        sourceComponent: ScreencopyView {
-                                            captureSource: tile.preview || null
-                                            live: false
-                                            paintCursor: false
-                                        }
                                     }
                                     Accessible.name: (app?.name || modelData) + (minimizedCount > 0
                                         ? (minimizedCount === 1 ? " · 1 minimized window" : " · " + minimizedCount + " minimized windows") : "")
@@ -1283,30 +1283,26 @@ Item {
                                             panel.openMenu(tile.modelData, tile);
                                         }
                                     }
-                                    Rectangle {
+                                    WindowMarks {
                                         anchors.bottom: parent.bottom
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        width: root.islands || root.segments ? Math.round(tile.width * 0.27) : 4
-                                        height: 4
-                                        radius: 2
-                                        visible: !root.omarchyLayout && root.cfg.indicators !== false && tile.windows.length > 0 && tile.minimizedCount === 0
-                                        color: root.dockInk
+                                        visible: !root.omarchyLayout && root.cfg.indicators !== false && tile.windows.length > 0
+                                        open: tile.windows.length > tile.minimizedCount
+                                        minimized: tile.minimizedCount > 0
+                                        length: root.islands || root.segments ? Math.round(tile.width * 0.27) : 4
+                                        ink: root.dockInk
+                                        transform: Translate {
+                                            x: panel.vertical ? 0 : tile.shift
+                                            y: panel.vertical ? tile.shift : 0
+                                        }
                                     }
                                     OmarchyIndicator {
                                         position: root.cfg.position
                                         focused: tile.hasFocusedWindow
                                         slim: root.slim
                                         indicatorStyle: root.cfg.slimIndicatorStyle || "line"
-                                        visible: root.omarchyLayout && (focused || (root.cfg.indicators !== false && tile.windows.length > tile.minimizedCount))
-                                        transform: Translate {
-                                            x: panel.vertical ? 0 : tile.shift
-                                            y: panel.vertical ? tile.shift : 0
-                                        }
-                                    }
-                                    MinimizedCorners {
-                                        anchors.fill: parent
-                                        active: root.cfg.indicators !== false && tile.minimizedCount > 0
-                                        z: 5
+                                        visible: root.omarchyLayout && (focused || (root.cfg.indicators !== false && tile.windows.length > 0))
+                                        resting: tile.resting
                                         transform: Translate {
                                             x: panel.vertical ? 0 : tile.shift
                                             y: panel.vertical ? tile.shift : 0
@@ -1431,9 +1427,17 @@ Item {
                                         client: parent.modelData
                                         capturing: panel.shown
                                     }
-                                    MinimizedCorners {
-                                        anchors.fill: parent
+                                    // Whose window it is, on the corner of its thumbnail.
+                                    Image {
+                                        visible: parent.contentItem.pictured
                                         z: 1
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        anchors.margins: -2
+                                        width: Math.max(12, Math.round(parent.width * 0.46))
+                                        height: width
+                                        sourceSize: Qt.size(width * 2, width * 2)
+                                        source: Quickshell.iconPath(root.entry(parent.modelData)?.icon || "application-x-executable", true)
                                     }
                                     onHoveredChanged: panel.tip(this, hovered)
                                     onClicked: panel.requestWindow("focus", modelData.address)

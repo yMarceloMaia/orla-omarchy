@@ -27,6 +27,9 @@ Item {
     required property bool zoomEnabled
     readonly property real baseSize: Math.round(button.width * 0.82)
     property bool raised: false
+    // Every window of the app is minimized: the icon steps back until the pointer is on it.
+    property bool resting: false
+    readonly property bool dimmed: resting && !button.hovered
     required property color surface
     required property color ink
     TileRelief {
@@ -50,7 +53,12 @@ Item {
         }
         smooth: true
         mipmap: true
-        scale: parent.zoomEnabled && parent.button.hovered ? 1.46 : 1
+        scale: parent.zoomEnabled && parent.button.hovered ? 1.46 : glyph.dimmed ? 0.86 : 1
+        opacity: glyph.dimmed ? 0.5 : 1
+        Behavior on opacity {
+            enabled: motion
+            NumberAnimation { duration: 140 }
+        }
         Behavior on scale {
             enabled: motion
             NumberAnimation {

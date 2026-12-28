@@ -7,6 +7,8 @@ Rectangle {
     id: thumb
     required property var client
     property bool capturing: true
+    // Until there is a picture of the window, its app's icon stands in.
+    readonly property bool pictured: capture.item?.hasContent === true
     radius: 6
     color: "#23252c"
     clip: true
@@ -14,7 +16,7 @@ Rectangle {
         anchors.centerIn: parent
         width: 26
         height: 26
-        visible: !capture.item?.hasContent
+        visible: !thumb.pictured
         sourceSize: Qt.size(52, 52)
         source: visible ? Quickshell.iconPath(DesktopEntries.heuristicLookup(thumb.client.class)?.icon || "application-x-executable", true) : ""
     }

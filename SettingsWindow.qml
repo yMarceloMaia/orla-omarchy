@@ -758,7 +758,7 @@ FloatingWindow {
                             title: "Apps and windows"
                             SettingsToggle {
                                 text: "Mark open apps"
-                                detail: "A small mark by apps with open windows, and brackets around minimized ones."
+                                detail: "A filled mark under apps with open windows, and a hollow one for minimized windows."
                                 checked: page.cfg.indicators ?? true
                                 onClicked: page.edited("indicators", checked)
                             }
