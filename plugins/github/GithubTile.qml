@@ -54,7 +54,9 @@ ToolButton {
     signal refresh()
     width: vertical || compact ? edge : edge + 105
     height: edge
-    padding: 6
+    // The calendar starts on January 1, when the entire grid is a single dot.
+    readonly property bool showMark: (activity.weeks?.length ?? 0) < 3 || edge < 30
+    padding: edge < 30 ? 2 : 6
     Accessible.name: "GitHub Activity" + (badgeCount ? ", " + priority.label + " " + badgeCount : "")
     onClicked: popup.visible = !popup.visible
     background: TileFace {
@@ -71,12 +73,38 @@ ToolButton {
     }
     contentItem: RowLayout {
         spacing: 7
-        Column {
+        Grid {
             visible: !tile.vertical && !tile.compact
-            Text { text: Number(tile.activity.total || 0).toLocaleString(Qt.locale(), "f", 0); visible: tile.activity.total !== undefined; font.bold: true; color: tile.ink }
-            Text { text: tile.activity.total !== undefined ? "this year" : "GitHub"; font.pixelSize: 10; color: tile.ink }
+            Layout.alignment: Qt.AlignVCenter
+            columns: tile.availableHeight < 36 ? 2 : 1
+            columnSpacing: 5
+            verticalItemAlignment: Grid.AlignVCenter
+            Text {
+                visible: tile.activity.total !== undefined
+                text: Number(tile.activity.total || 0).toLocaleString(Qt.locale(), "f", 0)
+                font.pixelSize: 14
+                font.bold: true
+                color: tile.ink
+            }
+            Text {
+                text: tile.activity.total !== undefined ? "this year" : "GitHub"
+                font.pixelSize: 10
+                color: tile.ink
+            }
+        }
+        Text {
+            visible: tile.showMark
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.family: "FiraCode Nerd Font"
+            font.pixelSize: Math.round(tile.availableHeight * 0.85)
+            color: tile.ink
+            text: "\uf09b"
         }
         ContributionGrid {
+            visible: !tile.showMark
             Layout.fillWidth: true
             Layout.fillHeight: true
             weeks: tile.activity.weeks || []
