@@ -167,6 +167,18 @@ everything in the center.
 
 ![Orla running in the Slim layout](docs/layouts/slim.png)
 
+### Arranging the dock
+
+In every layout, drag a widget or the options icon to any place, before or after the
+apps. The **Applications** icon moves the apps together. **Omarchy**, and **Bar** or **3D Shelf** with
+**Fill screen edge**, also take them to either end of the edge. **Layout → Arrangement**
+goes back to the usual order.
+
+### Size
+
+**Layout → Size** takes the icons from 24 to 68 px. Lower **Thickness** for a dock
+about as thin as its icons.
+
 ### Appearance options
 
 **Bar**, **Segments**, **3D Shelf** and **Notch** support Classic, Glass, Paper and Neon.
@@ -196,7 +208,8 @@ apps, folders, colors and each widget's options are the same everywhere.
 | Hover over an app with several windows or a minimized one | Preview the windows. Click a preview to focus or restore it. |
 | Right-click an app | Pin or unpin it, manage individual windows or open recent documents in supported apps. |
 | Middle-click an app | Request a new window. Single-instance apps may reuse a window. |
-| Drag an icon or widget | Reorder it within its section. Use the top grip to move File Tray. |
+| Drag an app | Reorder it among the apps. |
+| Drag a widget, the options icon or the Applications icon | [Place it anywhere on the dock](#arranging-the-dock). The Applications icon brings the apps along. Use the top grip to move File Tray. |
 | Drag an open app among the pinned ones | Pin it there. |
 | Drag a pinned app away from the dock | Unpin it. |
 | Drop an app's `.desktop` file on the dock | Pin it. |
