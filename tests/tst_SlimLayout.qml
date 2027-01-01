@@ -38,6 +38,19 @@ TestCase {
         compare(drop(400).center, ["audio", "apps", "clock", "off", "settings"]);
         compare(drop(570).center, ["apps", "clock", "audio", "off", "settings"]);
     }
+    function test_drop_stays_in_the_middle_where_told() {
+        const layout = Slim.regions(gathered, pieces);
+        const drop = (id, middle) => Slim.drop(layout, pieces, id, middle, 240, 14, 6, ["center"]);
+        compare(drop("audio", 10), {left: [], center: ["audio", "apps", "clock", "off", "settings"], right: []});
+        compare(drop("settings", 10).center, ["settings", "apps", "clock", "audio", "off"]);
+        compare(drop("apps", 190).center, ["clock", "audio", "off", "settings", "apps"]);
+    }
+    function test_short_drag_preserves_hidden_neighbour() {
+        const layout = Slim.regions(gathered, pieces);
+        const middle = at(layout).settings + 10;
+        compare(Slim.drop(layout, pieces, "settings", middle - 2, 1000, 8, 6), layout);
+        compare(Slim.drop(layout, pieces, "off", 10, 1000, 8, 6), layout);
+    }
     function test_drop_orders_within_a_side() {
         const layout = {left: ["apps", "clock"], center: [], right: ["audio", "settings"]};
         compare(Slim.drop(layout, pieces, "audio", 20, 1000, 8, 6).left, ["audio", "apps", "clock"]);

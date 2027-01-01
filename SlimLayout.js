@@ -1,6 +1,6 @@
 .pragma library
 
-// The Slim dock is laid out as a bar: every piece (the apps, a widget, one of Omarchy's own) sits in one of three
+// Every dock but the Segments one is laid out as a bar: every piece (the apps, a widget, one of Omarchy's own) sits in one of three
 // regions along the edge. A piece is { id, size, tight, home }: `tight` ones bring their own margins, and `home` is
 // the region it has on Omarchy's bar.
 const REGIONS = ["left", "center", "right"];
@@ -59,14 +59,18 @@ function place(layout, pieces, length, margin, spacing) {
 }
 
 // The layout after letting go of a piece with its middle at `middle`: of all the places it could take, the one that
-// would put it closest to there.
-function drop(layout, pieces, id, middle, length, margin, spacing) {
+// would put it closest to there. `within` has the regions it may go to.
+function drop(layout, pieces, id, middle, length, margin, spacing, within = REGIONS) {
     const size = pieces.find(piece => piece.id === id)?.size ?? 0;
     const known = new Set(pieces.filter(piece => piece.size > 0).map(piece => piece.id));
-    let best = layout, distance = Infinity;
-    for (const region of REGIONS) {
-        const without = {};
-        for (const name of REGIONS) without[name] = layout[name].filter(other => other !== id);
+    // Prefer the saved order on ties, including slots separated only by hidden widgets.
+    if (!known.has(id)) return layout;
+    let best = layout;
+    let distance = within.some(region => layout[region].includes(id))
+        ? Math.abs(place(layout, pieces, length, margin, spacing)[id] + size / 2 - middle) : Infinity;
+    const without = {};
+    for (const name of REGIONS) without[name] = layout[name].filter(other => other !== id);
+    for (const region of within) {
         for (let index = 0; index <= without[region].length; index++) {
             // Beside a piece that is not showing, the next place looks the same.
             if (index > 0 && !known.has(without[region][index - 1])) continue;
