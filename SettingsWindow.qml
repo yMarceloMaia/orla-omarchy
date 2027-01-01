@@ -60,6 +60,9 @@ FloatingWindow {
     readonly property bool adjustableShape: supportsFinish && dockLayout !== "notch"
     readonly property bool glassFinish: supportsFinish && finish === "glass"
     readonly property bool stretches: adjustableShape && dockLayout !== "segments"
+    // Where the dock runs along a whole edge, things can stand at its ends too. The key is the dock's own (shell.qml).
+    readonly property bool wholeEdge: dockLayout === "omarchy" || cfg.fillEdge === true && stretches
+    readonly property string arrangementKey: wholeEdge ? "edgeLayout" : "rowLayout"
     readonly property var layouts: [
         {id: "bar", name: Tr.t("Bar"), hint: Tr.t("One floating background behind all the icons.")},
         {id: "islands", name: Tr.t("Islands"), hint: Tr.t("No background: icons and widgets sit on the wallpaper.")},
@@ -619,17 +622,17 @@ FloatingWindow {
                                 setting: "size"
                                 savedValue: page.cfg.size ?? 46
                                 fallback: 46
-                                from: 30; to: 68; stepSize: 2
+                                from: 24; to: 68; stepSize: 2
                             }
                             SettingsRange {
                                 id: thicknessSlider
-                                title: Tr.t("Extra thickness")
-                                detail: Tr.t("Adds room around the icons.")
+                                title: Tr.t("Thickness")
+                                detail: Tr.t("The room around the icons. At the lowest, the dock is about as thin as they are.")
                                 unit: " px"
                                 setting: "dockExtraThickness"
                                 savedValue: page.dockExtraThickness
                                 fallback: 0
-                                from: 0; to: 40; stepSize: 1
+                                from: -14; to: 40; stepSize: 1
                             }
                         }
                         SettingsGroup {
@@ -657,7 +660,27 @@ FloatingWindow {
                         SettingsNote {
                             visible: page.dockLayout === "segments"
                             Layout.leftMargin: 2
-                            text: Tr.t("Drag an island by its rim to place it. Drag an item into another island, or to an empty spot for an island of its own. The first icon moves the apps together.")
+                            text: Tr.t("Drag an island by its rim to place it. Drag an item into another island, or to an empty spot for an island of its own. Drag the Applications icon to move the apps together.")
+                        }
+                        SettingsGroup {
+                            visible: !page.slim && page.dockLayout !== "segments"
+                            title: Tr.t("Arrangement")
+                            SettingsRow {
+                                title: Tr.t("Usual order")
+                                detail: Tr.t("Apps first, then the widgets and the options, all together.")
+                                SettingsAction {
+                                    text: Tr.t("Reset")
+                                    enabled: !!page.cfg[page.arrangementKey]
+                                    Accessible.name: Tr.t("Reset the arrangement")
+                                    onClicked: page.edited(page.arrangementKey, null)
+                                }
+                            }
+                        }
+                        SettingsNote {
+                            visible: !page.slim && page.dockLayout !== "segments"
+                            Layout.leftMargin: 2
+                            text: page.wholeEdge ? Tr.t("Drag widgets or the options icon to the center or either end of the dock. Drag the Applications icon to move the apps together.")
+                                : Tr.t("Drag widgets and the options icon to any place on the dock. Drag the Applications icon to move the apps together.")
                         }
                         SettingsGroup {
                             visible: page.slim
@@ -685,7 +708,7 @@ FloatingWindow {
                         SettingsNote {
                             visible: page.slim
                             Layout.leftMargin: 2
-                            text: Tr.t("Or drag anything along the dock to the left, the middle or the right. The first icon moves the apps together.") + "\n" + Tr.t("Slim takes its size from the system bar, so there is no icon size to choose.")
+                            text: Tr.t("Or drag widgets to the center or either end of the dock. Drag the Applications icon to move the apps together.") + "\n" + Tr.t("Slim takes its size from the system bar, so there is no icon size to choose.")
                         }
                     }
 
@@ -738,7 +761,7 @@ FloatingWindow {
                                     {id: "classic", label: Tr.t("Classic"), hint: Tr.t("Your theme's color with a soft gradient.")},
                                     {id: "glass", label: Tr.t("Glass"), hint: Tr.t("See-through, with the wallpaper behind it.")},
                                     {id: "paper", label: Tr.t("Paper"), hint: Tr.t("One flat, solid color.")},
-                                    {id: "neon", label: "Neon", hint: Tr.t("Dark, with a glowing outline.")}
+                                    {id: "neon", label: "Neon", hint: Tr.t("A glowing outline in the accent color.")}
                                 ]
                                 setting: "dockFinish"
                                 selected: page.finish

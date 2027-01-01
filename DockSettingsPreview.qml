@@ -41,13 +41,15 @@ Rectangle {
     readonly property bool glass: finish === "glass"
     readonly property bool paper: finish === "paper"
     readonly property bool neon: finish === "neon"
-    readonly property color base: paper ? (lightMode ? "#f1efe9" : "#34343a") : neon ? "#181b27" : surface
-    readonly property color edgeColor: glass ? glassOutline : neon ? Qt.lighter(accent, 1.35) : Qt.alpha(ink, paper ? 0.24 : 0.32)
+    readonly property color base: paper ? (lightMode ? "#f1efe9" : "#34343a") : neon && !lightMode ? "#181b27" : surface
+    readonly property color edgeColor: glass ? glassOutline : neon ? (lightMode ? accent : Qt.lighter(accent, 1.35)) : Qt.alpha(ink, paper ? 0.24 : 0.32)
     readonly property color rear: glass ? glassTop : paper ? base : Qt.tint(base, Qt.alpha(neon ? edgeColor : ink, 0.12))
     readonly property color front: glass ? glassBottom : paper ? base : Qt.tint(base, Qt.alpha("black", 0.11))
     readonly property real fillOpacity: glass ? glassOpacity : finish === "classic" && classicTranslucent ? 0.83 : 1
-    readonly property int iconEdge: slim ? (vertical ? 14 : 18) : Math.max(12, Math.round(iconSize * (vertical ? 0.37 : 0.68)))
-    readonly property int extraEdge: Math.round(extraThickness * (vertical ? 0.37 : 0.68))
+    // Use one scale for the icons, the visible padding and the shelf depth.
+    readonly property real previewScale: vertical ? 0.37 : 0.68
+    readonly property int iconEdge: slim ? (vertical ? 14 : 18) : Math.round(iconSize * previewScale)
+    readonly property int basePadding: notch ? 22 : 16
 
     Accessible.name: Tr.t("Live dock preview")
     radius: 12
@@ -93,7 +95,7 @@ Rectangle {
         readonly property int longEdge: preview.omarchyLayout || preview.notch ? (preview.vertical ? preview.height : preview.width) : preview.fillEdge
             ? (preview.vertical ? preview.height : preview.width) - 24
             : icons.implicitWidth + 16 + preview.segmentBreak
-        readonly property int shortEdge: preview.slim ? preview.iconEdge + 6 : preview.iconEdge + (preview.omarchyLayout ? 14 : 19) + preview.extraEdge
+        readonly property int shortEdge: preview.slim ? preview.iconEdge + 6 : preview.iconEdge + Math.round((preview.basePadding + preview.extraThickness) * preview.previewScale)
         width: preview.vertical ? shortEdge : longEdge
         height: preview.vertical ? longEdge : shortEdge
         readonly property int margin: preview.omarchyLayout || preview.notch ? 0 : 12
@@ -108,7 +110,7 @@ Rectangle {
         Component {
             id: barSurface
             Rectangle {
-                radius: Math.min(preview.rounding * (dock.shortEdge - preview.extraEdge) / (preview.iconSize + 16), width / 2, height / 2)
+                radius: Math.min(preview.rounding * preview.previewScale, width / 2, height / 2)
                 opacity: preview.fillOpacity
                 border.color: preview.dockDepth && !preview.neon ? Qt.alpha(preview.ink, 0.16) : preview.edgeColor
                 gradient: Gradient {
@@ -148,10 +150,11 @@ Rectangle {
                 vertical: preview.vertical
                 leftEdge: preview.leftEdge
                 topEdge: preview.topEdge
-                depth: (preview.vertical ? 10 : 15) + preview.extraEdge
+                depth: Math.round(Math.max(12, 21 + preview.extraThickness) * preview.previewScale)
                 raisedEdge: preview.dockDepth
                 rounding: preview.rounding
                 neon: preview.neon
+                light: preview.lightMode
                 opacity: preview.fillOpacity
                 rearColor: preview.rear
                 frontColor: preview.front
@@ -177,7 +180,7 @@ Rectangle {
         Row {
             id: icons
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: preview.vertical || preview.slim ? 0 : -2
+            anchors.verticalCenterOffset: preview.dockLayout === "shelf" && !preview.vertical ? (preview.topEdge ? 2 : -2) : 0
             rotation: preview.vertical ? 90 : 0
             spacing: preview.vertical ? 4 : 7
             Item {
@@ -223,7 +226,7 @@ Rectangle {
                         open: icon.index === 1
                         minimized: icon.resting
                         length: 8
-                        ink: preview.neon || !preview.lightMode ? "#f1f4fb" : "#313b4c"
+                        ink: !preview.lightMode ? "#f1f4fb" : "#313b4c"
                     }
                     OmarchyIndicator {
                         position: preview.position

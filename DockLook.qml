@@ -22,14 +22,18 @@ QtObject {
     readonly property bool fillEdge: omarchyLayout || notch || (cfg.fillEdge === true && !islands && !segments)
     readonly property bool shelfLayout: dockLayout === "shelf"
     readonly property bool dockDepth: supportsFinish && !notch && cfg.dockDepth === true
+    // Below zero it takes from the room around the icons, down to a dock about as thin as they are.
     readonly property int dockExtraThickness: Number.isFinite(cfg.dockExtraThickness)
-        ? Math.max(0, Math.min(40, Math.round(cfg.dockExtraThickness))) : 0
+        ? Math.max(-14, Math.min(40, Math.round(cfg.dockExtraThickness))) : 0
     readonly property bool neon: supportsFinish && cfg.dockFinish === "neon"
     readonly property bool paper: supportsFinish && cfg.dockFinish === "paper"
     readonly property bool glassFinish: supportsFinish && cfg.dockFinish === "glass"
-    readonly property color dockBase: neon ? "#181b27" : paper ? (light ? "#f1efe9" : "#34343a") : background
-    readonly property color dockInk: omarchyLayout ? Commons.Color.bar.text : neon ? "#eef0f7" : ink
-    readonly property color dockAccent: neon && focusAccent.hslLightness < 0.55 ? Qt.lighter(focusAccent, 1.65) : focusAccent
+    readonly property color dockBase: neon && !light ? "#181b27" : paper ? (light ? "#f1efe9" : "#34343a") : background
+    readonly property color dockInk: omarchyLayout ? Commons.Color.bar.text : neon && !light ? "#eef0f7" : ink
+    // Neon glows in the accent, which has to stand out from a dark dock or, in light mode, from a light one.
+    readonly property color dockAccent: !neon ? focusAccent : light ? (focusAccent.hslLightness > 0.5 ? Qt.darker(focusAccent, 1.4) : focusAccent)
+        : focusAccent.hslLightness < 0.55 ? Qt.lighter(focusAccent, 1.65) : focusAccent
+    readonly property color neonEdge: Qt.tint(dockAccent, Qt.alpha("white", light ? 0.12 : 0.36))
     readonly property bool light: cfg.appearance === "light" || (cfg.appearance !== "dark" && (visuals?.mode ? visuals.mode === "light" : Qt.styleHints.colorScheme === Qt.Light))
     readonly property bool motion: !cfg.reduceMotion && visuals?.animations !== false
     readonly property bool useThemePalette: cfg.appearance === "system" || cfg.appearance === visuals?.mode

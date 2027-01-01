@@ -2,7 +2,7 @@
 
 // Settings one monitor can have of its own. Everything else, such as pins, folders and colors, is the same everywhere.
 const OWN = ["dockLayout", "position", "size", "auto", "fillEdge", "dockExtraThickness", "dockFinish", "dockRounding", "dockDepth", "tileFill",
-    "glass", "glassTransparency", "slimIndicatorStyle", "slimLayout", "segmentLayout", "zoom", "fileTray", "mediaPlayer", "githubWidget", "usageWidget"];
+    "glass", "glassTransparency", "slimIndicatorStyle", "slimLayout", "segmentLayout", "edgeLayout", "rowLayout", "zoom", "fileTray", "mediaPlayer", "githubWidget", "usageWidget"];
 function canDiffer(key) {
     return OWN.includes(key) || /^plugin\.[a-z0-9.-]+\.enabled$/.test(key);
 }

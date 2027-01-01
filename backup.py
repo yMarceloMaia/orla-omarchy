@@ -28,7 +28,7 @@ def clean(data, defaults):
     for key, value in list(known.items()):
         default = defaults.get(key)
         if isinstance(default, bool) != isinstance(value, bool) and key in ("auto", "zoom", "stacks", "recentApps", "separateMinimized", "glass") \
-                or key == "size" and not (type(value) in (int, float) and 30 <= value <= 68) \
+                or key == "size" and not (type(value) in (int, float) and 24 <= value <= 68) \
                 or key == "monitors" and not isinstance(value, dict) \
                 or key == "position" and value not in ("left", "top", "bottom", "right"):
             del known[key]

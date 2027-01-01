@@ -92,7 +92,7 @@ def dispatch(expr):
         raise RuntimeError("Hyprland rejected the operation")
 
 
-VISUAL_DEFAULTS = dict(extraClaudeProfile=None, githubExcludedOrg="", islands=False, dockLayout=None, dockFinish="classic", tileFill="classic", grassfieldTransitions=False, fileTray=True, usageCompact=False, githubCompact=False, usageWidget=False, githubWidget=False, mediaPlayer=True, glass=True, glassTransparency=60, panelGlassTransparency=None, dockRounding=None, dockExtraThickness=0, dockDepth=False, fillEdge=False, reduceMotion=False, launchAnimation=True, indicators=True, badges=True, slimIndicatorStyle="line", slimLayout=None, segmentLayout=None, windowEffect="swoop", monitors={}, appearance="system", language="system")
+VISUAL_DEFAULTS = dict(extraClaudeProfile=None, githubExcludedOrg="", islands=False, dockLayout=None, dockFinish="classic", tileFill="classic", grassfieldTransitions=False, fileTray=True, usageCompact=False, githubCompact=False, usageWidget=False, githubWidget=False, mediaPlayer=True, glass=True, glassTransparency=60, panelGlassTransparency=None, dockRounding=None, dockExtraThickness=0, dockDepth=False, fillEdge=False, reduceMotion=False, launchAnimation=True, indicators=True, badges=True, slimIndicatorStyle="line", slimLayout=None, segmentLayout=None, edgeLayout=None, rowLayout=None, windowEffect="swoop", monitors={}, appearance="system", language="system")
 theme_path = Path(os.getenv("XDG_STATE_HOME", Path.home() / ".local/state")) / "omarchy/current/theme/colors.toml"
 visual_cache = {}
 visual_checked = -10.

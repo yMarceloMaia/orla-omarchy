@@ -11,6 +11,8 @@ Canvas {
     required property color edgeColor
     required property color faceColor
     required property bool neon
+    // A thin glow, for a light shelf.
+    property bool light: false
     required property real depth
     property real rounding: 0
     property bool raisedEdge: false
@@ -21,6 +23,7 @@ Canvas {
     onEdgeColorChanged: requestPaint()
     onFaceColorChanged: requestPaint()
     onNeonChanged: requestPaint()
+    onLightChanged: requestPaint()
     onDepthChanged: requestPaint()
     onRoundingChanged: requestPaint()
     onRaisedEdgeChanged: requestPaint()
@@ -92,14 +95,14 @@ Canvas {
         ctx.fill();
         if (neon) {
             ctx.lineJoin = "round";
-            for (const [width, opacity] of [[12, 0.065], [8, 0.12], [4, 0.24]]) {
+            for (const [width, opacity] of light ? [[3, 0.25]] : [[12, 0.065], [8, 0.12], [4, 0.24]]) {
                 ctx.lineWidth = width;
                 ctx.strokeStyle = Qt.alpha(edgeColor, opacity);
                 ctx.stroke();
             }
         }
         ctx.lineWidth = 1;
-        ctx.strokeStyle = neon ? Qt.tint(edgeColor, Qt.alpha("white", 0.34)) : edgeColor;
+        ctx.strokeStyle = edgeColor;
         ctx.stroke();
 
         ctx.beginPath();
