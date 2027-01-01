@@ -54,7 +54,7 @@ ToolButton {
     Accessible.name: compact ? names[accountIndex] + " · weekly usage" : "Plan usage · " + displayedPeriod + " · " + names.join(", ")
     onClicked: details.visible = !details.visible
     background: Rectangle {
-        WidgetBevel { ink: tile.ink; visible: tile.raisedFill }
+        WidgetBevel { ink: tile.ink; visible: tile.raisedFill; matte: !tile.compact }
         radius: Math.min(10, Math.min(width, height) * 0.28)
         color: tile.opened ? Qt.tint(tile.surface, Qt.alpha(tile.tint(0), 0.17)) : Qt.tint(tile.surface, Qt.alpha(tile.ink, tile.hovered ? 0.10 : 0.04))
         gradient: tile.compact ? accountFill : null
