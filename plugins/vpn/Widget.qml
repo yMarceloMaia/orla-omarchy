@@ -29,7 +29,7 @@ ToolButton {
     readonly property int dockExtraWidth: manualIconOnly ? 0 : 48
     implicitWidth: compact ? host.edge : host.edge + dockExtraWidth
     implicitHeight: host.edge
-    padding: 5
+    padding: Math.min(5, Math.max(0, (host.edge - 18) / 2))
     Accessible.name: "VPN Manager"
     onClicked: panel.visible = !panel.visible
 
@@ -98,7 +98,7 @@ ToolButton {
         spacing: 5
         LockMark {
             Layout.alignment: Qt.AlignCenter
-            Layout.preferredWidth: Math.min(28, tile.host.edge - 10)
+            Layout.preferredWidth: Math.min(28, Math.max(18, tile.host.edge - 10))
             Layout.preferredHeight: Layout.preferredWidth
         }
         ColumnLayout {

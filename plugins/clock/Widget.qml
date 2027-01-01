@@ -12,6 +12,9 @@ ToolButton {
     required property var host
     locale: Tr.locale
     readonly property int dockExtraWidth: 48
+    // The hour stays readable with small icons, so the tile is wider than they are.
+    readonly property int tightExtra: ownsSlim || host.vertical ? 0 : Math.max(0, (small ? Math.ceil(timeLabel.implicitWidth + dateLabel.implicitWidth) + 18 : 36) - host.preferredEdge)
+    readonly property bool small: host.small === true
     readonly property bool compact: host.vertical || host.compact
     readonly property bool keepOpen: panel.visible
     readonly property string timeText: Qt.formatTime(clock.date, "HH:mm")
@@ -31,9 +34,9 @@ ToolButton {
         return {};
     }
     readonly property string barFormat: host.vertical ? barClock.verticalFormat ?? "HH\n—\nmm" : barClock.format ?? "dddd HH:mm"
-    implicitWidth: ownsSlim && !host.vertical ? slimClock.implicitWidth : host.edge + (compact ? 0 : dockExtraWidth)
+    implicitWidth: ownsSlim && !host.vertical ? slimClock.implicitWidth : host.edge + tightExtra + (compact ? 0 : dockExtraWidth)
     implicitHeight: ownsSlim && host.vertical ? slimClock.implicitHeight : host.edge
-    padding: ownsSlim ? 0 : 3
+    padding: ownsSlim ? 0 : compact ? 1 : 3
     Accessible.name: timeText + ", " + dateText + ". " + Tr.t("Open calendar")
     onClicked: panel.visible = !panel.visible
     onHoveredChanged: host.tip(tile, hovered)
@@ -170,28 +173,34 @@ ToolButton {
         onPressed: panel.visible = !panel.visible
     }
 
-    contentItem: Column {
+    contentItem: Item {
         visible: !tile.ownsSlim
-        spacing: 0
-        topPadding: Math.max(0, (height - timeLabel.height - dateLabel.height) / 2)
-        Text {
-            id: timeLabel
-            width: parent.width
-            text: tile.timeText
-            horizontalAlignment: Text.AlignHCenter
-            color: tile.host.ink
-            font.pixelSize: tile.compact ? 9 : 15
-            font.weight: Font.DemiBold
-            font.features: { "tnum": 1 }
-        }
-        Text {
-            id: dateLabel
-            width: parent.width
-            text: clock.date.toLocaleDateString(tile.locale, tile.compact ? "dd/MM" : "ddd, d MMM")
-            horizontalAlignment: Text.AlignHCenter
-            color: tile.muted
-            elide: Text.ElideRight
-            font.pixelSize: tile.compact ? 8 : 10
+        Grid {
+            anchors.centerIn: parent
+            // One line beside small icons, and the hour over the minutes on a narrow dock.
+            columns: tile.small && !tile.host.vertical ? 2 : 1
+            columnSpacing: 6
+            horizontalItemAlignment: Grid.AlignHCenter
+            verticalItemAlignment: Grid.AlignVCenter
+            Text {
+                id: timeLabel
+                text: tile.small && tile.host.vertical ? tile.timeText.replace(":", "\n") : tile.timeText
+                lineHeight: tile.small && tile.host.vertical ? 0.85 : 1
+                horizontalAlignment: Text.AlignHCenter
+                color: tile.host.ink
+                font.pixelSize: !tile.compact ? 15 : tile.small ? (tile.host.vertical ? 10 : 12)
+                    : Math.max(tile.host.vertical ? 9 : 11, Math.min(15, Math.round(tile.host.edge * (tile.host.flatTiles ? 0.34 : 0.29))))
+                font.weight: Font.DemiBold
+                font.features: { "tnum": 1 }
+            }
+            Text {
+                id: dateLabel
+                visible: !tile.small || !tile.host.vertical
+                text: clock.date.toLocaleDateString(tile.locale, tile.compact ? "dd/MM" : "ddd, d MMM")
+                color: tile.muted
+                font.pixelSize: !tile.compact ? 12 : tile.small ? 11
+                    : Math.max(tile.host.vertical ? 8 : 9, Math.min(12, Math.round(tile.host.edge * (tile.host.flatTiles ? 0.29 : 0.25))))
+            }
         }
     }
 

@@ -60,6 +60,8 @@ ToolButton {
         : "Nenhuma tarefa criada ou observada por você mudou nos últimos 14 dias."
     implicitWidth: host.edge
     implicitHeight: host.edge
+    // With small icons the overdue count sits right in the corner, clear of the other one.
+    padding: host.edge < 36 ? 2 : 6
     Accessible.name: "ClickUp · " + count + (overdueCount ? ", " + overdueCount + " atrasadas" : "")
     ToolTip.visible: hovered && !panel.visible
     ToolTip.delay: 450
@@ -83,7 +85,7 @@ ToolButton {
 
     contentItem: Item {
         Column {
-            spacing: 0
+            spacing: widget.host.edge < 30 ? -2 : 0
             anchors.centerIn: parent
             LineIcon {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -98,7 +100,7 @@ ToolButton {
                 text: widget.count
                 textFormat: Text.PlainText
                 color: widget.host.ink
-                font.pixelSize: Math.round(widget.host.edge * 0.22)
+                font.pixelSize: Math.max(9, Math.round(widget.host.edge * 0.22))
                 font.weight: Font.DemiBold
             }
         }
@@ -106,9 +108,9 @@ ToolButton {
             visible: widget.overdueCount > 0
             anchors.top: parent.top
             anchors.right: parent.right
-            anchors.margins: Math.round(widget.host.edge * 0.08)
-            width: Math.max(height, overdueBadge.implicitWidth + 6)
-            height: Math.round(widget.host.edge * 0.26)
+            anchors.margins: widget.host.edge < 36 ? -2 : Math.round(widget.host.edge * 0.08)
+            width: Math.max(height, overdueBadge.implicitWidth + 4)
+            height: Math.max(10, Math.round(widget.host.edge * 0.26))
             radius: height / 2
             color: widget.overdueInk
             Text {
@@ -117,7 +119,7 @@ ToolButton {
                 text: widget.overdueCount
                 textFormat: Text.PlainText
                 color: widget.host.background
-                font.pixelSize: Math.round(widget.host.edge * 0.17)
+                font.pixelSize: Math.max(8, Math.round(widget.host.edge * 0.17))
                 font.weight: Font.Bold
             }
         }

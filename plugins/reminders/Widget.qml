@@ -21,7 +21,7 @@ ToolButton {
     Accessible.name: Tr.t("Reminders") + ", " + Tr.t("%1 to do").arg(pendingCount) + (overdueCount ? ", " + Tr.t("%1 overdue").arg(overdueCount) : "")
     implicitWidth: compact ? host.edge : host.edge + dockExtraWidth
     implicitHeight: host.edge
-    padding: 5
+    padding: Math.min(5, Math.max(0, (host.edge - 18) / 2))
     onClicked: panel.visible = !panel.visible
     function dayTitle(day) {
         if (day === service.today)
@@ -69,10 +69,10 @@ ToolButton {
             x: parent.width - width * 0.7
             y: -height * 0.3
             width: Math.max(height, badgeText.implicitWidth + 6)
-            height: Math.round(parent.height * 0.44)
+            height: Math.max(10, Math.round(parent.height * 0.44))
             radius: height / 2
             color: mark.alert ? tile.danger : tile.tone
-            border.width: 1.5
+            border.width: height < 12 ? 0.5 : 1.5
             border.color: tile.host.background
             Text {
                 id: badgeText
@@ -89,7 +89,7 @@ ToolButton {
         spacing: 6
         DayMark {
             Layout.alignment: Qt.AlignCenter
-            Layout.preferredWidth: Math.min(29, tile.host.edge - 10)
+            Layout.preferredWidth: Math.min(29, Math.max(18, tile.host.edge - 10))
             Layout.preferredHeight: Layout.preferredWidth
             badge: tile.compact ? tile.pendingCount : 0
             alert: tile.overdueCount > 0

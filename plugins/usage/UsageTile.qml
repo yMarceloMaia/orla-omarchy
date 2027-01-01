@@ -55,7 +55,7 @@ ToolButton {
     onClicked: details.visible = !details.visible
     background: Rectangle {
         WidgetBevel { ink: tile.ink; visible: tile.raisedFill }
-        radius: 10
+        radius: Math.min(10, Math.min(width, height) * 0.28)
         color: tile.opened ? Qt.tint(tile.surface, Qt.alpha(tile.tint(0), 0.17)) : Qt.tint(tile.surface, Qt.alpha(tile.ink, tile.hovered ? 0.10 : 0.04))
         gradient: tile.compact ? accountFill : null
         border.width: tile.opened || tile.visualFocus ? 1.5 : 1
@@ -147,12 +147,12 @@ ToolButton {
         Column {
             visible: (tile.vertical || tile.condensed) && !tile.compact
             anchors.centerIn: parent
-            spacing: 4
+            spacing: tile.edge < 30 ? 3 : 4
             Repeater {
                 model: tile.names.length
                 Rectangle {
                     required property int index
-                    width: tile.edge * 0.64; height: 4; radius: 2
+                    width: tile.edge * 0.64; height: tile.edge < 30 ? 3 : 4; radius: 2
                     color: Qt.alpha(tile.ink, 0.18)
                     Rectangle { width: parent.width * (tile.quotaFor(parent.index, tile.displayedPeriod)?.used || 0) / 100; height: parent.height; color: tile.tint(parent.index); radius: 2 }
                 }

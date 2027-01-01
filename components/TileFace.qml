@@ -14,7 +14,8 @@ Rectangle {
     property bool vertical: false
     property bool leftEdge: false
     property bool topEdge: false
-    radius: 10
+    // Small tiles keep their corners clear of what is in them.
+    radius: Math.min(10, Math.min(width, height) * 0.28)
     color: active ? Qt.tint(surface, Qt.alpha(tone, hovered ? 0.22 : 0.17))
                   : Qt.tint(surface, Qt.alpha(ink, hovered ? 0.10 : 0.04))
     border.width: active || focused ? 1.5 : 1

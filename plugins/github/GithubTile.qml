@@ -87,11 +87,12 @@ ToolButton {
     Rectangle {
         parent: tile
         visible: tile.pushSuggestions.length > 0 || tile.badgeCount > 0
-        x: tile.width - width - 4
-        y: 4
+        readonly property bool small: tile.height < 30
+        x: tile.width - width - (small ? 1 : 4)
+        y: small ? 1 : 4
         z: 2
-        width: tile.badgeCount ? Math.max(16, badge.implicitWidth + 7) : 8
-        height: tile.badgeCount ? 16 : 8
+        width: tile.badgeCount ? Math.max(height, badge.implicitWidth + (small ? 4 : 7)) : 8
+        height: !tile.badgeCount ? 8 : small ? 11 : 16
         radius: height / 2
         color: tile.badgeColor
         border.color: tile.surface
@@ -100,7 +101,7 @@ ToolButton {
             anchors.centerIn: parent
             text: tile.badgeCount || ""
             color: tile.surface
-            font.pixelSize: 10
+            font.pixelSize: parent.small ? 8 : 10
             font.bold: true
         }
     }

@@ -51,7 +51,7 @@ ToolButton {
     }
     background: Rectangle {
         WidgetBevel { ink: tray.ink; visible: tray.raisedFill }
-        radius: 10
+        radius: Math.min(10, Math.min(width, height) * 0.28)
         color: Qt.tint(tray.surface, Qt.alpha(tray.accent, tray.receiving ? 0.30 : tray.opened ? 0.19 : tray.hovered ? 0.14 : 0.06))
         border.width: tray.receiving || tray.opened || tray.visualFocus ? 1.5 : 1
         border.color: tray.receiving || tray.opened || tray.visualFocus ? tray.accent : Qt.alpha(tray.ink, 0.18)

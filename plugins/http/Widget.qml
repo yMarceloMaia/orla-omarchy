@@ -24,7 +24,7 @@ ToolButton {
     Accessible.name: "HTTP client, " + status
     implicitWidth: compact ? host.edge : host.edge + dockExtraWidth
     implicitHeight: host.edge
-    padding: 5
+    padding: Math.min(5, Math.max(0, (host.edge - 18) / 2))
     onClicked: panel.visible = !panel.visible
     // Right-click switches between the icon alone and the icon with the last status.
     TapHandler {
@@ -89,7 +89,7 @@ ToolButton {
         spacing: 6
         Mark {
             Layout.alignment: Qt.AlignCenter
-            Layout.preferredWidth: Math.min(27, tile.host.edge - 12)
+            Layout.preferredWidth: Math.min(27, Math.max(18, tile.host.edge - 12))
             Layout.preferredHeight: Layout.preferredWidth
             Rectangle {
                 visible: tile.compact && (tile.running || !!tile.service?.lastStatus || tile.failed)
