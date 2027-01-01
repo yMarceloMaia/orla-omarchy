@@ -2,6 +2,15 @@
 
 // The Portuguese of what Orla says, by the English text in its code. The braces hold plain JSON: `orla` reads it too.
 const strings = {
+"Trash": "Lixeira",
+"Drop files and folders here, restore them or empty the Trash.": "Arraste arquivos e pastas para cá, restaure itens ou esvazie a lixeira.",
+"Trash operation failed.": "Não foi possível concluir a operação na lixeira.",
+"Trash unavailable": "Lixeira indisponível",
+"Working…": "Processando…",
+"Permanently delete everything in the Trash? This cannot be undone.": "Excluir todos os itens da lixeira permanentemente? Esta ação não pode ser desfeita.",
+"Drop files or folders on the Trash icon.": "Arraste arquivos ou pastas para o ícone da lixeira.",
+"Delete permanently": "Excluir permanentemente",
+"Empty Trash": "Esvaziar lixeira",
 "%1 always uses the system bar's colors.": "O %1 sempre usa as cores da barra do sistema.",
 "%1 items": "%1 itens",
 "%1 minimized windows": "%1 janelas minimizadas",

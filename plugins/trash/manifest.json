@@ -1,0 +1,11 @@
+{
+  "apiVersion": 1,
+  "id": "orla.trash",
+  "name": "Trash",
+  "description": "Drop files and folders here, restore them or empty the Trash.",
+  "widget": "Widget.qml",
+  "service": "Service.qml",
+  "setting": "plugin.orla.trash.enabled",
+  "defaultEnabled": false,
+  "order": 999
+}

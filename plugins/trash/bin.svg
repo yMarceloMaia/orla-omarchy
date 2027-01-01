@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+ <defs>
+  <linearGradient id="glass">
+   <stop stop-color="#99adba"/><stop offset=".13" stop-color="#f9fdff"/>
+   <stop offset=".42" stop-color="#dce8f0"/><stop offset=".78" stop-color="#b5c6d2"/>
+   <stop offset=".94" stop-color="#e7f1f6"/><stop offset="1" stop-color="#8193a1"/>
+  </linearGradient>
+  <linearGradient id="inside" x2="0" y2="1">
+   <stop stop-color="#536679"/><stop offset="1" stop-color="#bbcdd7"/>
+  </linearGradient>
+ </defs>
+ <ellipse cx="24" cy="43" rx="14" ry="3" opacity=".18"/>
+ <path d="M6 11L10 40C11 46 37 46 38 40L42 11Z" fill="url(#glass)" stroke="#677b8b" stroke-width="1.4"/>
+ <path d="M12 17L15 39M18 18L19.5 40M24 19V41M30 18L28.5 40M36 17L33 39" stroke="#647f93" stroke-width="2" opacity=".38" stroke-linecap="round"/>
+ <ellipse cx="24" cy="11" rx="18" ry="5.5" fill="url(#inside)" stroke="#667b8c" stroke-width="1.5"/>
+ <ellipse cx="24" cy="11" rx="16.6" ry="4.3" fill="none" stroke="#f7fcff" stroke-width="1.5"/>
+</svg>
