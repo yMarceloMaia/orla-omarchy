@@ -24,6 +24,10 @@ without leaving the dock.
 - **Status Center** can put chosen Omarchy widgets on the dock in every layout.
 - New **settings**, panels that can follow the dock's glass, the **top** edge, a
   year view in the calendar and three more **minimize effects**, Genie included.
+- **Trash** is a new widget: drop files on it, restore them or empty it.
+- **[Drag anything on the dock](#arranging-the-dock)** to any place in every layout,
+  and take the icons from [24 to 68 px](#size). Widgets adapt to small sizes.
+- **Raised 3D** has a new finish: matte tiles with a thin rim that catches the light.
 
 ## What’s new in 1.2.0
 
@@ -279,6 +283,7 @@ widget's folder there. See the [widget API](PLUGINS.md).
 
 | Widget | What it does |
 | --- | --- |
+| Trash | Drop local files or folders to move them to the system Trash. Click to restore individual items or right-click to confirm emptying the Trash. Requires GIO and GVfs. |
 | File Tray | Drop local files here, then drag them to another app. Removing a reference leaves the file intact. The tray clears on reload. |
 | Media Player | Control an MPRIS player. Right-click to switch to icon mode, then hover or click to reveal controls. |
 | Clock & Calendar | Show local time and browse months, or the whole year with **Year**. Select a month there to open it. **← / →** move by month or year. |
